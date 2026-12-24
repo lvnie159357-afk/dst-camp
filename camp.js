@@ -171,7 +171,7 @@ function welcome(){
  clearScenes();
  const linked=hasLink(),missing=linked?linkState().installed===false:probeResult==='missing';
  const empty=linked||probeResult==='empty';
- const headline=missing?'安装专用服务器':empty?'建立第一座营地':'你的饥荒服务器';
+ const headline=missing?'安装专用服务器':empty?'建立第一座营地':'创建饥荒服务器';
  const hint=missing?'未找到 Steam 官方专用服务器，请先安装。':empty?
   (inventory().skipped?'部分目录无法读取，请检查存档权限。':'未找到可管理的专用服存档。可以新建服务器。'):
   '已有服务器？允许检测这台电脑，或从新建开始。';

@@ -1,5 +1,6 @@
 'use strict';
-import {plan,download} from './planner.js';
+import {plan,download,startPlan} from './planner.js?v=2';
+import {active,linkState,supported,chooseFolder,send,resume} from './link.js?v=2';
 import {art} from './art.js';
 import {mountScenes, clearScenes, toggleScenes} from './scenes.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -9,9 +10,9 @@ const project='https://github.com/lvnie159357-afk/dst-camp';
 const archive=project+'/archive/refs/heads/main.zip';
 if(publicMode){
  document.documentElement.classList.add('web');
- $('.brand small').textContent='开服配置工具';
+ $('.brand small').textContent='专用服务器管理';
  $('header [data-action=create]').innerHTML='<b>＋</b> 新建方案';
- document.title='永恒营地 · 饥荒联机版开服配置';
+ document.title='永恒营地 · 饥荒联机版开服面板';
 }
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons={
@@ -117,21 +118,159 @@ function statusName(){
  return states[0];
 }
 const editLocked=()=>st.active||Object.values(st.worlds).some(v=>v.state==='external');
+const linkLabels={offline:'未连接',idle:'已连接',starting:'启动中',running:'运行中',password:'等待密码',stopping:'保存关服中',stopped:'已停服',partial:'分区异常',failed:'启动失败'};
+const webActions=['link','connect','copylink','copypath','launch','launchConfirm','webStop','stopConfirm','endLink','endConfirm'];
+const folderPath='%USERPROFILE%\\DST-Camp';
+const savePath=id=>'%LOCALAPPDATA%\\DST-Camp\\Worlds\\'+id;
+const activeName=s=>model.clusters.find(x=>x.id===s.id)?.name||s.id;
+let viewedSession='',stopTarget='',scriptText='';
+function refreshLink(){
+ if(!publicMode||!c||page!=='home'||!$('#connection'))return;
+ const s=linkState(), own=s.id===c.id, live=active(s);
+ const badge=$('#connection');
+ badge.className='badge '+s.phase;
+ const title=live&&!own?'其他服运行中':linkLabels[s.phase];
+ badge.innerHTML='<i class="dot"></i>'+esc(title)+ico('down');
+ badge.title='管理电脑连接';
+ const waiting=s.phase==='password'||s.phase==='stopping';
+ const a=$('#webPrimary');
+ const stopping=live&&s.phase!=='stopping';
+ a.dataset.action=waiting?'link':live?'webStop':'launch';
+ a.className='btn '+(stopping?'danger':'gold');
+ a.innerHTML=ico(live?'stop':'play')+(waiting?'查看状态':live?'保存关服':s.phase==='offline'?'网页开服':'启动服务器');
+ for(const sh of keys(c.worlds)){
+  const label=$('#badge-'+sh);
+  if(!label)continue;
+  const phase=own&&s.shards[sh]||'draft';
+  label.className=phase;
+  label.innerHTML='<i class="dot"></i>'+(phase==='draft'?'已配置':labels[phase]);
+ }
+ const info=$('#connectionNote');
+ info.textContent=s.phase==='password'?'请在 PowerShell 窗口输入本次房间密码。':
+  live&&!own?'正在运行「'+activeName(s)+'」。关服按钮仅作用于这个世界。':
+  s.phase==='partial'||s.phase==='failed'?'服务端未正常运行。请检查本机存档下的 server_log.txt。':'';
+ if($('#linkLive'))$('#linkLive').textContent=title;
+}
+window.addEventListener('camp-link',e=>{
+ if(!publicMode)return;
+ refreshLink();
+ if(e.detail)toast(e.detail);
+});
+function connectHelp(){
+ if(!supported){
+  show('请在 Windows 电脑上开服','<p>请在安装官方专用服务器的 Windows 电脑上，用新版 Chrome 或 Edge 单独打开本页。当前浏览器仍可以编辑方案、导出配置。</p>'+
+   '<div class="modalfoot">'+btn('desktop','本机版说明')+btn('export','导出配置','gold')+'</div>');
+  return;
+ }
+ show('连接这台电脑','<div class="connect-intro">每次开启连接时运行一次脚本。无需下载面板或安装 Python。仅在自己的电脑上操作。</div>'+
+  '<div class="link-step"><b>1</b><div><h3>准备官方服务端</h3><p>在 Steam 库的「工具」中安装 Don’t Starve Together Dedicated Server。</p></div></div>'+
+  '<div class="link-step"><b>2</b><div><h3>启动临时连接</h3><p>在开始菜单打开 <strong>Windows PowerShell ISE</strong>，新建空白脚本。展开下方源码，确认可信后复制到编辑区，按 Ctrl+A 全选，再按 F8 运行并保留窗口。无需管理员权限。已有连接时直接进入第 3 步。</p>'+
+  '<details id="reviewLink"><summary>查看连接脚本</summary><p>脚本只接受开服、保存关服和结束连接。按方案更新独立存档配置，按需临时补充 Steam 模组下载列表，关服后恢复。只运行自己审阅并信任的代码。</p>'+
+  '<textarea id="linkScript" rows="7" readonly spellcheck="false" aria-label="PowerShell 连接脚本">正在读取源码…</textarea>'+
+  '<div class="row between"><a href="'+project+'/blob/main/camp-link.ps1" class="link" target="_blank" rel="noreferrer">在 GitHub 核对</a>'+btn('copylink','复制脚本')+'</div></details></div></div>'+
+  '<div class="link-step"><b>3</b><div><h3>选择连接文件夹</h3><p>看到「连接已开启」后，点击下方按钮，在文件夹选择窗口的地址栏粘贴这段路径并回车，确认选择并允许读写。</p>'+
+  '<div class="link-dir"><code>'+esc(folderPath)+'</code><button class="link" data-action="copypath">复制路径</button></div>'+
+  '<label class="remember"><input type="checkbox" id="rememberDir" checked> 在本浏览器记住连接目录</label></div></div>'+
+  '<div class="modalfoot">'+btn('close','取消')+btn('connect',ico('folder')+'选择连接文件夹','gold')+'</div>',true);
+ const area=$('#linkScript'), copy=$('[data-action=copylink]');
+ copy.disabled=true;
+ fetch('./camp-link.ps1?v=2',{redirect:'error',cache:'no-cache',credentials:'omit'}).then(async res=>{
+  if(!res.ok)throw Error();
+  const src=(await res.text()).replace(/\r\n/g,'\n').trim();
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src));
+  if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!=='bf0ce105636f91e6dfde5020a873b57a166937c548f29f6ab3aebd44a70b3552')throw Error();
+  if(area.isConnected){area.value=scriptText=src;copy.disabled=false}
+ }).catch(()=>area.value='脚本未加载或版本校验未通过。请强制刷新网页后重试。');
+}
+function linkDetails(){
+ const s=linkState();
+ if(s.phase==='offline')return connectHelp();
+ const live=active(s),waiting=s.phase==='password';
+ const name=live?activeName(s):c.name;
+ show('电脑连接','<p>当前状态　<strong id="linkLive">'+esc(linkLabels[s.phase])+'</strong></p><p>'+esc(name)+'</p>'+
+   (waiting?'<p class="notice">请在 PowerShell 窗口输入房间密码并回车。密码不会经过网页。</p>':
+   '<p class="sub">连接目录只传递方案和开关服请求。关闭网页不会关服。重新连接时请选择原来的目录，无需重复运行脚本。</p>')+
+   '<h3 class="divider">本机存档位置</h3><p class="local-path">'+esc(savePath(live?s.id:c.id))+'</p>'+
+   (live?'<p>请等保存关服完成后再关闭 PowerShell 窗口。</p>':'')+
+   (s.phase==='stopping'?'<p class="notice">正在等待官方服务端保存并退出。若长时间无响应，可再次发送保存关服指令。</p>':'')+
+   (waiting?'<div class="modalfoot">'+btn('close','知道了')+'</div>':live?foot('webStop','保存关服','返回','danger'):foot('endLink','结束连接','返回')));
+}
+function confirmLaunch(){
+ const s=linkState();
+ if(s.phase==='offline')return connectHelp();
+ if(active(s)||s.phase==='password')return linkDetails();
+ viewedSession=s.session;
+ const mods=enabled(c.mods);
+ show('启动服务器','<p><strong>'+esc(c.name)+'</strong> · '+(c.caves?'地表和洞穴':'仅地表')+' · '+c.limit+' 人 · '+(c.offline?'离线局域网':'在线联机')+'</p>'+
+ (mods.length?'<details class="mod-summary"><summary>启用 '+mods.length+' 个模组，请确认来源可信</summary><p>'+mods.map(id=>esc(model.mods[id]?.name||id)).join('、')+'</p><p>官方服务端将运行所选模组。连接脚本会按需临时补充下载列表，正常关服后恢复。</p></details>':'<p>未启用模组。</p>')+
+ '<p class="sub">首次开服会生成独立存档。再次启动此方案会保留进度，按当前方案更新配置。地图生成规则只在新世界生效。</p>'+
+ (c.offline?'':'<p>在线联机需在存档目录放入自己的 cluster_token.txt。请勿把令牌填入网页。</p>')+
+ toggle('askPassword','本次设置房间密码',false,'开启后在 PowerShell 中输入，关闭则本次不设密码。')+
+ foot('launchConfirm','确认开服'));
+}
+async function linkAction(action){
+ if(action==='link')return linkDetails();
+ if(action==='copylink'||action==='copypath'){
+  const text=action==='copylink'?scriptText:folderPath;
+  if(!text)return;
+  try{
+   await navigator.clipboard.writeText(text);
+   const b=$('[data-action="'+action+'"]');
+   if(b){const label=b.textContent;b.textContent='已复制';setTimeout(()=>b.textContent=label,2000)}
+  }catch{if(action==='copylink')$('#linkScript').select();warn('无法自动复制，请手动选中并复制。')}
+  return;
+ }
+ if(action==='connect'){
+  const data=await chooseFolder($('#rememberDir').checked);
+  if(active(data)||data.phase==='password')return linkDetails();
+  return confirmLaunch();
+ }
+ if(action==='launch')return confirmLaunch();
+ if(action==='launchConfirm'){
+  if(viewedSession!==linkState().session)throw Error('连接已变更，请重新确认。');
+  const packet=startPlan(c,$('[name=askPassword]').checked);
+  try{
+   const data=await send('start',c.id,packet);
+   closeDialog();
+   toast(data.phase==='password'?'请到 PowerShell 窗口输入房间密码。':'已提交开服，正在等待服务端就绪。');
+  }catch(e){
+   if(!e.needsToken)throw e;
+   show('还需要 Klei 令牌','<p>已在本机准备好存档文件夹。请在文件资源管理器中打开下方路径。</p><p class="local-path">'+esc(savePath(c.id))+'</p><p>在此处新建 <code>cluster_token.txt</code>，使用记事本写入你自己的服务端令牌后保存。请勿放入连接文件夹。</p>'+foot('launch','重新开服','返回'));
+  }
+  return;
+ }
+ if(action==='webStop'){
+  const s=linkState();
+  if(!active(s))return linkDetails();
+  stopTarget=s.id;viewedSession=s.session;
+  return show('保存关服','<p>即将通知「'+esc(activeName(s))+'」的所有运行分区保存进度并退出。请保持 PowerShell 窗口开启，等待状态变为「已停服」。</p>'+foot('stopConfirm','保存关服','取消','danger'));
+ }
+ if(action==='stopConfirm'){
+  if(viewedSession!==linkState().session)throw Error('连接已变更，请重新确认。');
+  await send('stop',stopTarget);closeDialog();toast('已发送保存关服指令。');return;
+ }
+ if(action==='endLink')return show('结束连接','<p>本次 PowerShell 连接将退出，浏览器会忘记目录。已保存的方案和游戏进度会保留。</p>'+foot('endConfirm','结束连接'));
+ if(action==='endConfirm'){
+  await send('disconnect');closeDialog();toast('已结束连接，可以关闭 PowerShell 窗口。');
+ }
+}
+
+
 function planHome(){
  const preset=model.presets[c.worlds.Master.preset];
  const active=enabled(c.mods);
  main.innerHTML='<section class="hero frame">'+corners+'<div class="heroart" role="img" aria-label="旺达与时钟漩涡"></div><button type="button" data-action="motion" class="motion-switch"></button><div class="heroinfo">'+
  '<button class="eyebrow" data-action="switch">当前方案 '+ico('down')+'</button>'+
- '<div class="titlebar"><h1 title="'+esc(c.name)+'">'+esc(c.name)+'</h1><div class="badge"><i class="dot"></i>配置草稿</div></div>'+
+ '<div class="titlebar"><h1 title="'+esc(c.name)+'">'+esc(c.name)+'</h1><button class="badge" data-action="link" id="connection" aria-live="polite"></button></div>'+
  '<div class="statline"><span>'+ico('flag')+esc(preset)+'模式</span><i></i><span>'+ico('people')+c.limit+' 人上限</span><i></i><span>'+ico('link')+(c.offline?'离线局域网':'在线联机')+'</span></div>'+
- '<div class="controls">'+btn('export',ico('backup')+'导出配置','gold')+btn('desktop',ico('play')+'本机开服')+'</div></div></section>'+
+ '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+btn('export',ico('backup')+'导出配置')+'</div><p id="connectionNote" role="status"></p></div></section>'+
  '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
  wrap(heading('Backpack','已选模组','<span class="count">'+active.length+'</span>'+link('library','管理模组'))+'<div class="shelf">'+shelf()+'</div>')+
  '</div>'+wrap(heading('Feather_Pencil','开服指南',link('help','使用帮助'))+
  '<div class="quickstart"><div><h3>01　搭配模组</h3><p>从模组工坊选择组合，或粘贴 Steam 模组链接。方案仅保存在当前浏览器。</p></div>'+
- '<div><h3>02　导出配置</h3><p>调整世界规则和服务器设置后下载 ZIP。文件在浏览器内生成，联机令牌仅在自己的电脑上添加。</p></div>'+
- '<div><h3>03　本机启动</h3><p>将方案放入本机存档目录，使用 Windows 本机版启动 Klei 服务端、查看日志和保存关服。</p></div></div>');
- mountScenes();
+ '<div><h3>02　连接电脑</h3><p>在 Windows 上点击「网页开服」，运行临时连接脚本，选择连接文件夹。无需安装本机面板。</p></div>'+
+ '<div><h3>03　开服与关服</h3><p>确认方案后启动官方服务端。点击「保存关服」，等到已停服再结束连接。</p><button class="link" data-action="desktop">查看完整本机版</button></div></div>');
+ refreshLink();mountScenes();
 }
 function webForm(f){
  return '<div class="formgrid"><label>服务器名称<input name="name" maxlength="60" value="'+esc(f.name)+'" placeholder="给营地取个名字" required></label>'+
@@ -155,11 +294,11 @@ function webValues(el){
 }
 function planSettings(){
  main.innerHTML=top('Gears','服务器设置',esc(c.name))+'<div class="settingsbox">'+wrap(heading('Tent','房间设置')+
- '<form id="settings">'+webForm(c)+'</form><p class="notice">房间密码在导出时设置。联机令牌只需在本机添加。</p>')+
+ '<form id="settings">'+webForm(c)+'</form><p class="notice">房间密码可在开服或导出时设置。联机令牌只需在本机添加。</p>')+
  wrap(heading('Chest','方案详情')+'<div class="infolist"><p>地表预设<span>'+esc(model.presets[c.worlds.Master.preset])+'</span></p><p>洞穴<span>'+(c.caves?'已启用':'已关闭')+'</span></p><p>已选模组<span>'+enabled(c.mods).length+'</span></p><p>游戏端口<span>'+(c.caves?'11000 / 11001':'11000')+'</span></p></div><p class="sub">预设和洞穴在新建方案时选择。点击当前方案名称可切换方案。</p><div class="dirs row">'+link('create','新建方案')+link('switch','切换方案')+'</div>')+'</div>'+savebar();
 }
 function webHelp(){
- show('使用帮助','<p>这是公开版开服配置工具。方案保存在当前浏览器，清除站点数据后会丢失。导出文件保存在你自己的下载目录。</p><p>多人使用此网址时，各自的配置互相独立。网页不连接站点作者的电脑，也不接收你的 Klei 令牌。</p><p>旺达与分区预览从 Klei 论坛和 Steam 加载。流量有限时，可关闭首页动效。</p><a class="link" href="'+project+'" target="_blank" rel="noreferrer">GitHub 项目与使用说明 ↗</a>'+foot('desktop','本机开服','返回'));
+ show('使用帮助','<p>方案保存在当前浏览器，清除站点数据前请先导出。游戏进度独立保存在开服电脑上。</p><p>在 Windows 的 Chrome 或 Edge 打开首页，点击「网页开服」。连接脚本运行期间可直接从网页开关服。关闭网页后，可以重新选择原连接目录继续管理。</p><p>请仅授权自己的 DST-Camp 连接目录。不要分享或同步它。点击方案名旁的连接状态可查看存档路径与结束连接。</p><p>手机和不支持目录授权的浏览器仍可配置、导出。流量有限时可关闭首页动效。</p><a class="link" href="'+project+'" target="_blank" rel="noreferrer">GitHub 项目与使用说明</a>'+foot('desktop','完整本机版','返回'));
 }
 function webAction(action){
  if(action==='settings')return go('settings');
@@ -170,10 +309,10 @@ function webAction(action){
   (c.offline?'':'<p class="notice">在线模式请在解压后自行添加 cluster_token.txt。切勿将令牌提交到 GitHub。</p>')+foot('zip','下载 ZIP'));
  }
  if(action==='zip'){
-  download(c,value('exportPass'));closeDialog();toast('已生成配置包。点击「本机开服」查看使用步骤。');
+  download(c,value('exportPass'));closeDialog();toast('已生成配置包，解压后可查看使用说明。');
  }
  if(action==='desktop'){
-  show('在自己的电脑开服','<p>公开网页负责搭配和导出。启动、保存关服、日志和备份由 Windows 本机版完成。</p>'+
+  show('完整本机版（可选）','<p>只需开关服时可直接使用首页的「网页开服」。需要管理原有存档、查看完整日志、备份时可选择 Windows 本机版。两种方式的存档目录独立。</p>'+
   '<ol class="howto"><li>在 Steam 工具中安装 Don’t Starve Together Dedicated Server。安装 Python 3.12 或更高版本，并运行 <code>python -m pip install psutil</code>。</li>'+
   '<li>解压导出的配置包，将 <code>'+esc(c.id)+'</code> 整个文件夹放入「文档 → Klei → DoNotStarveTogether」。如有同名存档，请先备份，避免直接覆盖。'+(c.offline?'':'在线联机需在该存档目录添加自己的 cluster_token.txt。')+'</li>'+
   '<li>下载并解压本机版，双击 <code>start.cmd</code>。在本机面板切换到这个存档后点击「启动服务器」。</li></ol>'+
@@ -436,6 +575,7 @@ function setChanges(){
 }
 async function doAction(act){
  if(act==='motion')toggleScenes();
+ if(publicMode&&webActions.includes(act))return linkAction(act);
  if(publicMode&&['export','desktop','zip','settings'].includes(act))return webAction(act);
  if(act==='create')creation();
  if(act==='close')closeDialog();
@@ -526,3 +666,5 @@ const timer=publicMode?null:setInterval(poll,3000);
 api('model',{id:localStorage.getItem('camp-id')}).then(data=>{apply(data);go(location.hash.slice(1)||'home',true)}).catch(e=>{main.innerHTML=wrap(empty(e.message))});
 
 
+
+if(publicMode)resume();

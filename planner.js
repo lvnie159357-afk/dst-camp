@@ -79,6 +79,19 @@ export function plan(action,data){
  return {current:active,clusters:list,mods,rules:catalog.rules,choices:catalog.choices,presets,status:{worlds:Object.fromEntries(Object.keys(active.worlds).map(s=>[s,{state:'draft',loaded:[]}]))}};
 }
 
+function overrides(w){
+ return Object.fromEntries(Object.entries(w.rules).filter(([k,v])=>{
+  const r=catalog.rules.find(r=>r.key===k);
+  return v!==(catalog.defaults[w.preset]?.[k]??r.default);
+ }));
+}
+export function startPlan(d,askPassword){
+ verify(d);
+ const {name,desc,limit,pause,pvp,offline,caves}=d;
+ const rules=Object.fromEntries(Object.entries(d.worlds).map(([sh,w])=>[sh,overrides(w)]));
+ return {name,desc,limit,pause,pvp,offline,caves,askPassword,preset:d.worlds.Master.preset,mods:enabled(d.mods),rules};
+}
+
 export function download(d,password){
  verify(d);
  const pw=field(password,64);
@@ -98,10 +111,7 @@ export function download(d,password){
   const base=dir+s+'/';
   files[base+'server.ini']=['[NETWORK]','server_port = '+w.port,'','[SHARD]',idx?'is_master = false\nname = Caves\nid = 2':'is_master = true',
    '','[STEAM]','master_server_port = '+(27018+idx),'authentication_port = '+(8768+idx),'','[ACCOUNT]','encode_user_path = true',''].join('\n');
-  const custom=Object.entries(w.rules).filter(([k,v])=>{
-   const r=catalog.rules.find(r=>r.key===k);
-   return v!==(catalog.defaults[w.preset]?.[k]??r.default);
-  }).map(([k,v])=>'        '+k+' = "'+v+'",').join('\n');
+  const custom=Object.entries(overrides(w)).map(([k,v])=>'        '+k+' = "'+v+'",').join('\n');
   files[base+'worldgenoverride.lua']='return {\n    override_enabled = true,\n    worldgen_preset = "'+w.preset+'",\n    settings_preset = "'+w.preset+'",\n    overrides = {\n'+custom+'\n    },\n}\n';
   files[base+'modoverrides.lua']=modLua;
  }

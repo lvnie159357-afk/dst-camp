@@ -335,3 +335,32 @@ input[role=switch]:focus-visible+i{outline:2px solid var(--paper);outline-offset
 .web .modalfoot a.gold{color:#211508}
 @media(max-width:800px){.quickstart{grid-template-columns:1fr;gap:15px}.quickstart>div+div{border-left:0;padding:14px 0 0;border-top:1px solid var(--line)}.web .titlebar h1{font-size:35px;max-width:60%}.howto{padding-left:15px}}
 @media(max-width:390px){.web .titlebar h1{font-size:32px}.web .modalfoot .btn{font-size:17px;padding-inline:10px}}
+#connection{gap:7px;padding:4px 10px;flex:none}
+#connection:hover{border-color:var(--gold);color:var(--paper)}
+#connection .ic{width:14px;height:14px}
+#connection.running,#connection.idle,#connection.stopped{color:#c2de96;border-color:#9cba70a3}
+#connection.running .dot,#connection.idle .dot,#connection.stopped .dot{background:#b1da70}
+#connection.failed,#connection.partial{color:#ffac8c;border-color:#9d583d}
+#connectionNote:not(:empty){margin:13px 0 0;font-size:15px;color:#ffda90;max-width:430px;overflow-wrap:anywhere}
+.web .modalbody{overscroll-behavior:contain}
+.connect-intro,.link-step p,.web .modalbody .sub{line-height:1.65;color:#d8c6a4}
+.link-step{display:grid;grid-template-columns:33px minmax(0,1fr);gap:14px;margin:18px 0}
+.link-step h3{font-size:23px;color:#f1d19b}
+.link-step b:first-child{display:grid;place-items:center;align-self:start;width:32px;height:32px;border:1px solid #ad874d;color:#e3c384;border-radius:50%;font:21px var(--brush)}
+.link-step p,.web details p{margin:5px 0 10px;font-size:15px;overflow-wrap:anywhere}
+.web details{background:#100e0b75;border:1px solid #755b36;padding:10px 14px;color:#dfceae}
+.web details summary{color:#f1cd8a;cursor:pointer;font-size:16px}
+.link-dir,.local-path{background:#100e0b99;border:1px solid #735731;padding:10px 13px;color:#f7d496;overflow-wrap:anywhere}
+.link-dir{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.link-dir code,.local-path{font:15px/1.5 Consolas,monospace}
+#linkScript{display:block;width:100%;padding:10px;background:#100f0ed9;color:#eee1cd;border:1px solid #76664b;resize:vertical;margin:10px 0;font:14px/1.5 Consolas,monospace}
+.remember{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:#dcc59f;cursor:pointer}
+.remember input{width:16px;height:16px}
+.web .quickstart button.link{margin-top:7px;text-decoration:underline;text-underline-offset:4px}
+.web .titlebar h1{flex-shrink:1;min-width:0}
+@media(max-width:600px){
+ #connection{padding:4px 7px;gap:5px}.link-step{grid-template-columns:minmax(0,1fr);gap:0}.link-step b:first-child{display:none}
+ .web .modalfoot{flex-wrap:wrap}.link-dir{flex-wrap:wrap}.link-dir code{font-size:14px}
+ .web .titlebar{gap:8px}.web .modalbody{padding:22px 18px}
+ .web .modalbody .row.between{flex-wrap:wrap;gap:10px}
+}

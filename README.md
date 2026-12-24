@@ -2,7 +2,7 @@
 
 一个面向《饥荒联机版》玩家的中文专用服务器配置工具。网页可以搭配创意工坊模组、设置地表和洞穴规则、导出服务端配置。Windows 本机版还可以管理本机的 Klei 专用服务器。
 
-[下载 Windows 本机版和网页源码](https://github.com/lvnie159357-afk/dst-camp/archive/refs/heads/main.zip)
+[打开永恒营地网页版](https://lvnie159357-afk.github.io/dst-camp/)　·　[下载 Windows 本机版和网页源码](https://github.com/lvnie159357-afk/dst-camp/archive/refs/heads/main.zip)
 
 ## 用网页创建配置
 
@@ -26,7 +26,7 @@
 
 ## 静态部署
 
-仓库根目录可直接用于 GitHub Pages，无需构建。也可以在解压后的项目根目录运行 `python -m http.server 8080 --bind 127.0.0.1`，访问 [本地预览](http://127.0.0.1:8080/)。网页使用 ES 模块，需要通过 HTTP 或 HTTPS 访问。
+本仓库的 GitHub Pages 从 `gh-pages` 分支根目录发布，无需构建。修改 `main` 后，将需要上线的版本同步到 `gh-pages` 分支。也可以在解压后的项目根目录运行 `python -m http.server 8080 --bind 127.0.0.1`，访问 [本地预览](http://127.0.0.1:8080/)。网页使用 ES 模块，需要通过 HTTP 或 HTTPS 访问。
 
 ## 素材与说明
 

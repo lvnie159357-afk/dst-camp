@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+**/cluster.ini
+**/cluster_token.txt
+**/server_log.txt
+**/save/
+*.zip
+.env

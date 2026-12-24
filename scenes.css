@@ -1,0 +1,84 @@
+/* The local Wanda illustration stays visible until the public image is fully ready. */
+.heroart{
+ background:linear-gradient(90deg,#100d0ba8,#21191572 48%,#211c19),url("https://cdn.forums.klei.com/monthly_2020_05/Screenshot_20200508-134320_YouTube.jpg.a2995e2743ef537452db3fb5f28f0967.jpg") left center/71% auto no-repeat;
+}
+.heroart:before{
+ inset:0 0 0 35%;
+ background:url("https://image.api.playstation.com/vulcan/ap/rnd/202507/1501/cee62f12a7ba2ac185287f81b499a06891495edd957642f1.png") center 14% /cover no-repeat;
+ -webkit-mask-image:linear-gradient(to right,transparent,#000 36%);
+ mask-image:linear-gradient(to right,transparent,#000 36%);
+ filter:none;
+}
+.heroart:after{
+ background:linear-gradient(90deg,#0b0907c2,#100d0bc7 22%,#170f0891 36%,#17120d30 51%,transparent 64%),
+  radial-gradient(ellipse 70% 103% at 69% 48%,transparent 38%,#110d0c4d 76%,#100d0b7a);
+ box-shadow:inset 0 0 36px #100b07de;
+}
+.forum-image{
+ position:absolute;width:86%;height:auto;top:8px;right:0;display:block;
+ -webkit-mask-image:linear-gradient(90deg,transparent 1%,#000 55%);
+ mask-image:linear-gradient(90deg,transparent 1%,#000 55%);
+}
+.heroart.forum-loaded{
+ background:linear-gradient(90deg,#0d0b0ac7,#38261865 38%,#9a7847bf 72%,#846744),url("https://cdn.forums.klei.com/monthly_2020_05/Screenshot_20200508-134320_YouTube.jpg.a2995e2743ef537452db3fb5f28f0967.jpg") center 51%/cover;
+}
+.heroart.forum-loaded:before{background:none}
+.heroart.forum-loaded:after{
+ background:linear-gradient(90deg,#0e0c0ab0 6%,#160e08bc 28%,#180e07a6 37%,#43291735 53%,transparent 63%),
+  radial-gradient(ellipse 47% 78% at 67% 44%,transparent 26%,#52300a23 50%,#160c046e 85%,#140e0ba1 100%),
+  linear-gradient(to bottom,#3a240dd9 0%,#56310008 10%,transparent 72%,#28160989 100%);
+ box-shadow:inset 0 0 27px #120c04ec;
+}
+.motion-switch{
+ position:absolute;bottom:24px;right:29px;display:flex;align-items:center;justify-content:center;
+ z-index:4;gap:6px;letter-spacing:1px;font-size:13px;color:#f6d79f;background:#160f09dc;
+ border:1px solid #b9945e;min-height:32px;padding:3px 12px;box-shadow:inset 0 0 0 2px #221911,0 1px 4px #0905028c;
+ border-radius:3px;
+}
+.motion-switch:hover{background:#261909}
+.store-preview{
+ pointer-events:none;position:absolute;width:100%;height:126%;left:0;top:-13%;
+ object-fit:cover;object-position:51% 50%;z-index:-2;opacity:0;transition:opacity .28s ease;
+}
+.Caves .store-preview{object-position:43% 50%}
+.store-preview.playing{opacity:1}
+.region:before{
+ background:linear-gradient(97deg,#100c08cb,transparent 76%),linear-gradient(0deg,#080503fa,#0b080650 30%,transparent 52%,#120c062b 100%);
+}
+.live-camp nav [data-go=home] img{
+ animation:glimmer 1.5s steps(6) infinite alternate;
+}
+@keyframes glimmer{
+ 0%,46%,80%{filter:brightness(1.13) drop-shadow(0 0 3px #ec7b369b)}
+ 18%,57%,100%{filter:brightness(1.45) drop-shadow(0 0 7px #ff8a2ad9)}
+}
+@media(min-width:681px) and (max-width:1030px){
+ .heroart:before{inset:0 0 0 40%;background-position:43% 41%}
+ .heroart.forum-loaded:after{
+  background:linear-gradient(90deg,#100b08de 14%,#130d08c9 38%,transparent 69%),
+    linear-gradient(to bottom,#37220ad4,transparent 13%,transparent 71%,#261505ba);
+ }
+ .forum-image{width:81%}
+ .motion-switch{bottom:19px;right:25px}
+}
+@media(max-width:680px){
+ .heroart:before{inset:0 0 26%;background-position:50% 34%;-webkit-mask-image:none;mask-image:none}
+ .forum-image{width:126%;top:7px;right:-6%;-webkit-mask-image:linear-gradient(#000 71%,transparent);mask-image:linear-gradient(#000 71%,transparent)}
+ .heroart.forum-loaded{background:#352210}
+ .heroart:after,.heroart.forum-loaded:after{
+   background:linear-gradient(0deg,#110d0b 21%,#120d09f9 32%,#140e0be8 41%,#130d0991 53%,transparent 70%),
+    linear-gradient(90deg,#110b0788,transparent 60%),linear-gradient(#251707af,transparent 12%);
+ }
+ .motion-switch{right:19px;top:23px;bottom:auto;padding:5px;min-height:30px;min-width:30px}
+ .motion-switch span{display:none}
+}
+@media(min-width:456px) and (max-width:680px){
+ .forum-image{width:100%;right:0}
+ .heroart.forum-loaded{background:#c3ac8c}
+ .heroart.forum-loaded:after{background:linear-gradient(0deg,#120d09 16%,#130e0af5 33%,#110e0991 46%,transparent 63%),linear-gradient(90deg,#160f09dd 3%,#130c077b 26%,transparent 53%,transparent 80%,#241704bb 96%),linear-gradient(#352209be,transparent 14%)}
+}
+@media(prefers-reduced-motion:reduce){
+ .live-camp nav [data-go=home] img{animation:none}
+ .store-preview{transition:none}
+}
+

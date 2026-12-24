@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="camp-key" content="">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://cdn.forums.klei.com https://dontstarve.wiki.gg https://image.api.playstation.com https://shared.fastly.steamstatic.com https://images.steamusercontent.com https://www.transparenttextures.com; media-src https://shared.akamai.steamstatic.com; font-src https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>永恒营地 · 饥荒联机版专用服务器</title>
+<link rel="icon" href="https://dontstarve.wiki.gg/images/Campfire.png">
+<link rel="stylesheet" href="camp.css">
+<link rel="stylesheet" href="scenes.css">
+<script type="module" src="camp.js"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+ <filter id="worn" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".076 .15" numOctaves="3" result="ink" seed="10"/><feDisplacementMap in="SourceGraphic" in2="ink" scale="4" xChannelSelector="R" yChannelSelector="G"/></filter>
+ <symbol id="corner" viewBox="0 0 62 62"><path fill="currentColor" d="M6 0l5 4 31 1 18 3-38 1-5 5-4-1 1 4-5 6-1 37L5 43 4 12 0 6l6 2zM11 11l2-4H7v7z"/><path d="M6 15Q-2 27 14 30Q22 31 20 22L16 24 18 26Q11 25 11 20Q11 16 17 16L19 18Q23 22 28 16Q33 10 16 6" fill="none" stroke="currentColor" stroke-width="2.7"/><path fill="currentColor" d="M14 14L24 17L32 32L17 24ZM19 19L21 23L25 25L23 21Z" fill-rule="evenodd"/></symbol>
+ <symbol id="orn" viewBox="0 0 120 18"><path fill="currentColor" d="M0 8L40 7 49 4 54 9 50 13 43 10ZM120 8L80 7 71 4 66 9 70 13 77 10ZM60 0L68 9 60 18 52 9ZM60 5L57 9 60 13 63 9Z" fill-rule="evenodd"/></symbol>
+</defs></svg>
+<header id="head"><div class="wrap bar">
+<button class="brand" data-go="home" aria-label="永恒营地首页"><img src="https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/322330/logo.png" alt="Don't Starve Together"><span>永恒营地<small>专用服务器管理</small></span></button>
+<nav>
+<button data-go="home"><img src="https://dontstarve.wiki.gg/images/Campfire.png" alt="">营地总览</button>
+<button data-go="mods"><img src="https://dontstarve.wiki.gg/images/Hammer.png" alt="">模组工坊</button>
+<button data-go="rules"><img src="https://dontstarve.wiki.gg/images/Map_Scroll.png" alt="">世界规则</button>
+<button data-go="settings"><img src="https://dontstarve.wiki.gg/images/Gears.png" alt="">服务器设置</button>
+</nav>
+<button class="btn outline" data-action="create"><b>＋</b> 新建服务器</button>
+</div></header>
+<div id="lost" role="alert" hidden>本地面板连接中断，请重新打开启动器并刷新。</div>
+<main class="wrap" id="main"><div class="waiting"><img src="https://dontstarve.wiki.gg/images/Campfire.png" width="64" alt="">正在载入营地…</div></main>
+<footer class="wrap"><span>饥荒联机版 · 专用服务器</span><svg class="orn"><use href="#orn"/></svg><button data-action="help">面板信息</button></footer>
+<dialog id="modal" class="frame"></dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
+

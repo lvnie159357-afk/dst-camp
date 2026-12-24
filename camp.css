@@ -330,6 +330,17 @@ input[role=switch]:focus-visible+i{outline:2px solid var(--paper);outline-offset
 .howto code{color:#f5d295}
 .web .titlebar h1{font-family:Rye,var(--brush);font-size:clamp(40px,4.2vw,62px);max-width:72%;padding-block:3px}
 .web .titlebar{gap:14px}
+.web .welcome .titlebar h1{font-size:clamp(34px,4vw,57px);max-width:100%}
+.web .welcome .eyebrow{display:flex;align-items:center;gap:8px;color:#daba82}
+.web .welcome+.panel{margin-top:22px}
+.web .welcome .btn{min-width:0}
+.arrival-note{font-size:16px;line-height:1.65;color:#e1d1b1;max-width:440px}
+.first-steps .link{margin-top:12px;color:#efc578}
+.arrival-foot{display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap;margin:20px auto}
+.web .savebar .row{flex-wrap:wrap;justify-content:flex-end}
+.web .savebar .gold+.gold{margin-left:5px}
+@media(max-width:870px){.web .savebar{flex-direction:column;gap:8px}.web .savebar .row{justify-content:center}.web .savebar .btn{font-size:17px;padding:3px 11px 5px;min-height:40px}.web .welcome .arrival-note{font-size:14px}}
+@media(max-width:540px){.web .welcome .heroinfo{padding-top:148px}.web .welcome .titlebar h1{font-size:clamp(27px,8vw,34px)}.web .welcome .controls .btn{font-size:18px}.web .savebar .row{gap:5px}.web .savebar .gold+.gold{margin-left:0;flex-basis:100%}}
 .web .badge{color:#d4b57c;border-color:#a281487d}
 .web .badge .dot,.draft .dot{background:#d2a555}
 .web .modalfoot a.gold{color:#211508}

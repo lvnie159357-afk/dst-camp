@@ -1,6 +1,6 @@
 'use strict';
-import {plan,download,startPlan} from './planner.js?v=2';
-import {active,linkState,supported,chooseFolder,send,resume} from './link.js?v=2';
+import {plan,download,startPlan} from './planner.js?v=3';
+import {active,linkState,supported,chooseFolder,send,resume,inventory} from './link.js?v=3';
 import {art} from './art.js';
 import {mountScenes, clearScenes, toggleScenes} from './scenes.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -11,7 +11,7 @@ const archive=project+'/archive/refs/heads/main.zip';
 if(publicMode){
  document.documentElement.classList.add('web');
  $('.brand small').textContent='专用服务器管理';
- $('header [data-action=create]').innerHTML='<b>＋</b> 新建方案';
+ $('header [data-action=create]').innerHTML='<b>＋</b> 新建服务器';
  document.title='永恒营地 · 饥荒联机版开服面板';
 }
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -86,6 +86,7 @@ function apply(data){
 function guard(){return !dirty||confirm('还有未保存的修改。放弃这些修改？')}
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 function go(to,force=false){
+ if(publicMode&&c?.native&&to!=='home')return to==='mods'?inventoryAction():nativeInfo();
  if(!force&&!guard())return;
  closeDialog();
  page=c?to:'home';
@@ -98,7 +99,8 @@ function go(to,force=false){
 }
 function render(){
  clearScenes();
- $$('nav [data-go]').forEach(el=>{el.classList.toggle('active',el.dataset.go===page);el.disabled=!c});
+ $$('nav [data-go]').forEach(el=>{el.classList.toggle('active',el.dataset.go===page);el.disabled=!c&&!publicMode});
+ if(!c&&publicMode)return welcome();
  if(!c){main.innerHTML=wrap(empty('还没有专用服务器。新建一个世界，点燃第一堆篝火。','Campfire')+'<div class="center">'+btn('create','新建服务器','gold')+'</div>');return}
  if(page==='home'){if(publicMode)planHome();else home()}
  if(page==='mods')modPage();
@@ -118,10 +120,153 @@ function statusName(){
  return states[0];
 }
 const editLocked=()=>st.active||Object.values(st.worlds).some(v=>v.state==='external');
+// Landing and setup use the same frame, rules editor and workshop as the original panel.
+const localPanel='http://127.0.0.1:17328/';
+const localWeb='https://lvnie159357-afk.github.io';
+const steamTool='Don’t Starve Together Dedicated Server';
+const onDisk=id=>inventory().servers.find(x=>x.id===id);
+const hasLink=()=>linkState().phase!=='offline';
+const setupActions=['detect','steam','setupMods','setupReview','createDisk','createConfirm','nativeInfo','inventory','localPanel'];
+let linkIntent='detect', probeResult='', setupId=sessionStorage.getItem('camp-setup')||'', probeEpoch=0;
+const configPending=()=>publicMode&&c&&!c.native&&!onDisk(c.id)&&setupId===c.id;
+function installSteps(){
+ return '<ol class="howto"><li>打开 Steam 客户端，进入「库」。在左上角的类型筛选中勾选「工具」。</li>'+
+ '<li>搜索 <strong>'+steamTool+'</strong>，点击「安装」，等待下载完成。</li>'+
+ '<li>回到网页创建服务器，选择世界规则，并按需添加创意工坊模组。若安装前已运行连接脚本，请先结束连接再重新运行。</li></ol>';
+}
+function showInstall(){
+ show('安装官方专用服务器',installSteps()+'<p class="sub">网页不会自动安装软件。已安装的玩家可跳过这一步。</p>'+foot('create','新建服务器','返回'),true);
+}
+async function checkDesktop(){
+ if(window.top!==window||location.origin!==localWeb||!(/Win/i.test(navigator.userAgentData?.platform||navigator.platform)))return false;
+ try{
+  const r=await fetch('http://127.0.0.1:17329/camp-discovery',{mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30000)});
+  const data=r.ok&&await r.json();
+  if(data?.app!=='dst-camp-v3')return false;
+  probeResult=data.installed?'empty':'missing';
+  return data.found===true&&data.installed===true;
+ }catch{return false}
+}
+function checkAutomatic(){
+ const generation=++probeEpoch;
+ checkDesktop().then(found=>{
+  if(generation!==probeEpoch||hasLink()||dirty||modal.open||page!=='home')return;
+  if(found)location.replace(localPanel);
+  else if(!c&&probeResult)welcome();
+ });
+}
+async function publicBoot(){
+ await resume();
+ apply(plan('model',{id:localStorage.getItem('camp-id'),initial:true}));
+ if(c?.native||onDisk(c?.id))setupId='';
+ const guide=location.hash==='#guide';
+ go(c?.native?'home':location.hash.slice(1)||'home',true);
+ if(!hasLink()&&!guide&&!configPending())checkAutomatic();
+}
+function pickServer(prefer){
+ const data=plan('model',{id:prefer||localStorage.getItem('camp-id'),initial:!prefer});
+ apply(data);go('home',true);
+}
+function welcome(){
+ clearScenes();
+ const linked=hasLink(),missing=linked?linkState().installed===false:probeResult==='missing';
+ const empty=linked||probeResult==='empty';
+ const headline=missing?'安装专用服务器':empty?'建立第一座营地':'你的饥荒服务器';
+ const hint=missing?'未找到 Steam 官方专用服务器，请先安装。':empty?
+  (inventory().skipped?'部分目录无法读取，请检查存档权限。':'未找到可管理的专用服存档。可以新建服务器。'):
+  '已有服务器？允许检测这台电脑，或从新建开始。';
+ main.innerHTML='<section class="hero frame welcome">'+corners+'<div class="heroart" role="img" aria-label="旺达与时钟漩涡"></div><button type="button" data-action="motion" class="motion-switch"></button><div class="heroinfo">'+
+ '<div class="eyebrow">'+ico('flag')+(linked?'已连接本机':'饥荒联机版 · 专用服务器')+'</div><div class="titlebar"><h1>'+headline+'</h1></div>'+
+ '<p class="arrival-note" role="status">'+hint+'</p><div class="controls">'+
+ (missing?btn('steam','安装指南','gold'):btn('create','＋ 新建服务器','gold'))+btn('detect',ico('search')+(linked?'重新检测':'检测本机'))+'</div></div></section>'+
+ wrap(heading('Map_Scroll','开服指南',linked?link('link','电脑连接'):link('help','使用帮助'))+
+ '<div class="quickstart first-steps"><div><h3>01　安装工具</h3><p>打开 Steam 库，勾选「工具」，搜索并安装 '+steamTool+'。</p>'+link('steam','查看安装步骤')+'</div>'+
+ '<div><h3>02　设置世界</h3><p>起个房间名，设置人数和联机模式，再分别调整地表与洞穴的世界规则。</p>'+link('create','开始配置')+'</div>'+
+ '<div><h3>03　添加模组</h3><p>在创意工坊找到模组，把详情页链接或 ID 粘贴到模组工坊，确认后创建服务器。</p><a class="link" href="https://steamcommunity.com/app/322330/workshop/" target="_blank" rel="noreferrer">打开 Steam 创意工坊</a></div></div>')+
+ '<div class="arrival-foot">'+(model.clusters.length?link('switch','打开已保存的方案'):'')+
+ (linked?link('link','管理连接'):'<button class="link" data-action="localPanel">已有本机面板</button>')+'</div>';
+ mountScenes();
+}
+function showDetected(){
+ const saved=inventory().servers;
+ if(!saved.length){
+  if(!c)welcome();
+  return show('检测结果','<p>'+(linkState().installed?'已找到官方服务端。':'尚未找到官方服务端，请先从 Steam 安装。')+'</p>'+
+   '<p>未发现可管理的专用服存档。已检查文档中的 Klei 专用服目录和网页创建的独立存档目录。</p>'+
+   (inventory().skipped?'<p class="notice">部分目录不可读，请核对文件权限。</p>':'')+
+   foot(linkState().installed?'create':'steam',linkState().installed?'新建服务器':'安装指南','返回'));
+ }
+ pickServer(active(linkState())?linkState().id:undefined);
+ if(saved.length>1)switcher();
+ else toast('已找到这台电脑的服务器。');
+}
+function nativeInfo(){
+ const x=c;
+ show('本机服务器','<p><strong>'+esc(x.name)+'</strong> · '+(x.caves?'地表与洞穴':'仅地表')+' · '+x.limit+' 人</p>'+
+  '<p class="local-path">'+esc(savePath(x.id))+'</p>'+
+  '<p>按原存档的密码、模组与世界规则启动。连接脚本不覆盖已有存档配置。修改已有世界规则或模组可使用完整本机版。</p>'+
+  (!x.console?'<p class="notice">需要先在 cluster.ini 的 [MISC] 下开启 console_enabled = true，才能保存关服。</p>':'')+
+  '<div class="modalfoot">'+btn('close','返回')+btn('desktop','本机版说明')+btn('create','另建服务器','gold')+'</div>',true);
+}
+function inventoryAction(){
+ if(!c?.native)return;
+ const items=enabled(c.mods);
+ show('已启用模组','<p>根据存档内的模组配置识别。自定义脚本中的模组可能无法列出。</p>'+
+  '<div class="picklist">'+items.map(id=>'<button data-inspect="'+id+'">'+img(model.mods[id]?.image||'Gears.png')+'<span>'+esc(model.mods[id]?.name||id)+'<small>'+id+'</small></span></button>').join('')+'</div>'+
+  (!items.length?'<p>未识别到已启用的工坊模组。</p>':'')+foot('nativeInfo','存档详情','返回'));
+}
+function reviewSetup(){
+ show('确认服务器配置','<p><strong>'+esc(c.name)+'</strong> · '+c.limit+' 人 · '+(c.offline?'离线局域网':'在线联机')+'</p>'+
+  '<p>'+esc(model.presets[c.worlds.Master.preset])+'模式 · '+(c.caves?'地表和洞穴':'仅地表')+' · '+enabled(c.mods).length+' 个模组</p>'+
+  '<p>在本机创建独立的服务器文件。确认创建不会立即启动游戏。'+(c.offline?'':'在线模式请在创建后添加 Klei 令牌。')+'</p>'+
+  (!hasLink()?'<p class="notice">创建前需连接这台电脑。如只想下载配置，可选择导出。</p>':'')+
+  '<div class="modalfoot">'+btn('close','返回')+btn('export','导出配置')+btn('createConfirm','创建服务器','gold')+'</div>',true);
+}
+async function setupAction(action){
+ if(action==='steam')return showInstall();
+ if(action==='localPanel')return location.assign(localPanel);
+ if(action==='nativeInfo')return nativeInfo();
+ if(action==='inventory')return inventoryAction();
+ if(action==='detect'){
+  if(!guard())return;
+  if(hasLink()){
+   if(active(linkState())||linkState().phase==='password')return linkDetails();
+   await send('scan');return showDetected();
+  }
+  linkIntent='detect';
+  if(await checkDesktop())return location.assign(localPanel);
+  connectHelp();return;
+ }
+ if(action==='setupMods'||action==='setupReview'){
+  if(dirty)apply(await api('save',setChanges()));
+  if(action==='setupMods')return go('mods',true);
+  go('home',true);return reviewSetup();
+ }
+ if(action==='createDisk')return reviewSetup();
+ if(action==='createConfirm'){
+  if(!hasLink()){linkIntent='create';return connectHelp()}
+  if(!linkState().installed)return showInstall();
+  await send('create',c.id,startPlan(c,false));
+  setupId='';sessionStorage.removeItem('camp-setup');
+  pickServer(c.id);
+  show('服务器已创建','<p>'+esc(c.name)+' 已保存在这台电脑，尚未启动。</p><p class="local-path">'+esc(savePath(c.id))+'</p>'+
+   (c.offline?'':'<p>在线模式请在上述目录中添加自己的 cluster_token.txt，再开服。</p>')+
+   foot('launch','启动服务器','完成'));
+ }
+}
+function setupBar(){
+ if(!configPending()||!['rules','mods'].includes(page))return '';
+ return page==='rules'?btn('setupMods','下一步 · 添加模组','gold'):btn('setupReview','确认配置','gold');
+}
+
+
 const linkLabels={offline:'未连接',idle:'已连接',starting:'启动中',running:'运行中',password:'等待密码',stopping:'保存关服中',stopped:'已停服',partial:'分区异常',failed:'启动失败'};
 const webActions=['link','connect','copylink','copypath','launch','launchConfirm','webStop','stopConfirm','endLink','endConfirm'];
 const folderPath='%USERPROFILE%\\DST-Camp';
-const savePath=id=>'%LOCALAPPDATA%\\DST-Camp\\Worlds\\'+id;
+const savePath=id=>{
+ const x=onDisk(id)||model?.clusters.find(s=>s.id===id&&s.native);
+ return x?.origin==='klei'?'文档\\Klei\\DoNotStarveTogether\\'+x.folder:'%LOCALAPPDATA%\\DST-Camp\\Worlds\\'+(x?.folder||id);
+};
 const activeName=s=>model.clusters.find(x=>x.id===s.id)?.name||s.id;
 let viewedSession='',stopTarget='',scriptText='';
 function refreshLink(){
@@ -135,13 +280,14 @@ function refreshLink(){
  const waiting=s.phase==='password'||s.phase==='stopping';
  const a=$('#webPrimary');
  const stopping=live&&s.phase!=='stopping';
- a.dataset.action=waiting?'link':live?'webStop':'launch';
+ const create=configPending()&&!live&&!waiting;
+ a.dataset.action=waiting?'link':live?'webStop':create?'createDisk':'launch';
  a.className='btn '+(stopping?'danger':'gold');
- a.innerHTML=ico(live?'stop':'play')+(waiting?'查看状态':live?'保存关服':s.phase==='offline'?'网页开服':'启动服务器');
+ a.innerHTML=ico(live?'stop':'play')+(waiting?'查看状态':live?'保存关服':create?'创建服务器':s.phase==='offline'?'连接并开服':'启动服务器');
  for(const sh of keys(c.worlds)){
   const label=$('#badge-'+sh);
   if(!label)continue;
-  const phase=own&&s.shards[sh]||'draft';
+  const phase=own&&s.shards[sh]||(onDisk(c.id)?'off':'draft');
   label.className=phase;
   label.innerHTML='<i class="dot"></i>'+(phase==='draft'?'已配置':labels[phase]);
  }
@@ -174,32 +320,34 @@ function connectHelp(){
   '<div class="modalfoot">'+btn('close','取消')+btn('connect',ico('folder')+'选择连接文件夹','gold')+'</div>',true);
  const area=$('#linkScript'), copy=$('[data-action=copylink]');
  copy.disabled=true;
- fetch('./camp-link.ps1?v=2',{redirect:'error',cache:'no-cache',credentials:'omit'}).then(async res=>{
+ fetch('./camp-link.ps1?v=3',{redirect:'error',cache:'no-cache',credentials:'omit'}).then(async res=>{
   if(!res.ok)throw Error();
   const src=(await res.text()).replace(/\r\n/g,'\n').trim();
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src));
-  if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!=='bf0ce105636f91e6dfde5020a873b57a166937c548f29f6ab3aebd44a70b3552')throw Error();
+  if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!=='e9a077cc4b1cb57e66e4fa7c89f7f2a442eebfab36922c7a26b236bf4a2d4885')throw Error();
   if(area.isConnected){area.value=scriptText=src;copy.disabled=false}
  }).catch(()=>area.value='脚本未加载或版本校验未通过。请强制刷新网页后重试。');
 }
 function linkDetails(){
  const s=linkState();
- if(s.phase==='offline')return connectHelp();
+ if(s.phase==='offline'){linkIntent='detect';return connectHelp()}
  const live=active(s),waiting=s.phase==='password';
- const name=live?activeName(s):c.name;
+ const name=live?activeName(s):c?.name||'尚未选择服务器';
  show('电脑连接','<p>当前状态　<strong id="linkLive">'+esc(linkLabels[s.phase])+'</strong></p><p>'+esc(name)+'</p>'+
    (waiting?'<p class="notice">请在 PowerShell 窗口输入房间密码并回车。密码不会经过网页。</p>':
    '<p class="sub">连接目录只传递方案和开关服请求。关闭网页不会关服。重新连接时请选择原来的目录，无需重复运行脚本。</p>')+
-   '<h3 class="divider">本机存档位置</h3><p class="local-path">'+esc(savePath(live?s.id:c.id))+'</p>'+
+   (live||c?'<h3 class="divider">本机存档位置</h3><p class="local-path">'+esc(savePath(live?s.id:c.id))+'</p>':'')+
    (live?'<p>请等保存关服完成后再关闭 PowerShell 窗口。</p>':'')+
    (s.phase==='stopping'?'<p class="notice">正在等待官方服务端保存并退出。若长时间无响应，可再次发送保存关服指令。</p>':'')+
    (waiting?'<div class="modalfoot">'+btn('close','知道了')+'</div>':live?foot('webStop','保存关服','返回','danger'):foot('endLink','结束连接','返回')));
 }
 function confirmLaunch(){
  const s=linkState();
- if(s.phase==='offline')return connectHelp();
+ if(s.phase==='offline'){linkIntent='launch';return connectHelp()}
  if(active(s)||s.phase==='password')return linkDetails();
+ if(!s.installed)return showInstall();
  viewedSession=s.session;
+ if(c.native)return show('启动已有服务器','<p>启动「'+esc(c.name)+'」的'+(c.caves?'地表和洞穴':'地表')+'。保留原有存档和配置，请确认存档和模组来源可信。</p>'+foot('launchConfirm','确认开服'));
  const mods=enabled(c.mods);
  show('启动服务器','<p><strong>'+esc(c.name)+'</strong> · '+(c.caves?'地表和洞穴':'仅地表')+' · '+c.limit+' 人 · '+(c.offline?'离线局域网':'在线联机')+'</p>'+
  (mods.length?'<details class="mod-summary"><summary>启用 '+mods.length+' 个模组，请确认来源可信</summary><p>'+mods.map(id=>esc(model.mods[id]?.name||id)).join('、')+'</p><p>官方服务端将运行所选模组。连接脚本会按需临时补充下载列表，正常关服后恢复。</p></details>':'<p>未启用模组。</p>')+
@@ -222,15 +370,20 @@ async function linkAction(action){
  }
  if(action==='connect'){
   const data=await chooseFolder($('#rememberDir').checked);
-  if(active(data)||data.phase==='password')return linkDetails();
+  if(active(data)){pickServer(data.id);return linkDetails()}
+  if(data.phase==='password')return linkDetails();
+  if(linkIntent==='detect'||!c)return showDetected();
+  if(!data.installed)return showInstall();
+  if(linkIntent==='create')return reviewSetup();
+  if(c.native&&!onDisk(c.id))return showDetected();
   return confirmLaunch();
  }
  if(action==='launch')return confirmLaunch();
  if(action==='launchConfirm'){
   if(viewedSession!==linkState().session)throw Error('连接已变更，请重新确认。');
-  const packet=startPlan(c,$('[name=askPassword]').checked);
+  const packet=c.native?undefined:startPlan(c,$('[name=askPassword]').checked);
   try{
-   const data=await send('start',c.id,packet);
+   const data=await send(c.native?'open':'start',c.id,packet);
    closeDialog();
    toast(data.phase==='password'?'请到 PowerShell 窗口输入房间密码。':'已提交开服，正在等待服务端就绪。');
   }catch(e){
@@ -251,25 +404,22 @@ async function linkAction(action){
  }
  if(action==='endLink')return show('结束连接','<p>本次 PowerShell 连接将退出，浏览器会忘记目录。已保存的方案和游戏进度会保留。</p>'+foot('endConfirm','结束连接'));
  if(action==='endConfirm'){
-  await send('disconnect');closeDialog();toast('已结束连接，可以关闭 PowerShell 窗口。');
+  await send('disconnect');pickServer();toast('已结束连接，可以关闭 PowerShell 窗口。');
  }
 }
 
 
 function planHome(){
- const preset=model.presets[c.worlds.Master.preset];
+ const preset=model.presets[c.worlds.Master.preset]||({survival:'生存',endless:'无尽',wilderness:'荒野'})[c.mode]||'自定义';
  const active=enabled(c.mods);
  main.innerHTML='<section class="hero frame">'+corners+'<div class="heroart" role="img" aria-label="旺达与时钟漩涡"></div><button type="button" data-action="motion" class="motion-switch"></button><div class="heroinfo">'+
- '<button class="eyebrow" data-action="switch">当前方案 '+ico('down')+'</button>'+
+ '<button class="eyebrow" data-action="switch">'+(onDisk(c.id)?'本机服务器':'配置草稿')+' '+ico('down')+'</button>'+
  '<div class="titlebar"><h1 title="'+esc(c.name)+'">'+esc(c.name)+'</h1><button class="badge" data-action="link" id="connection" aria-live="polite"></button></div>'+
  '<div class="statline"><span>'+ico('flag')+esc(preset)+'模式</span><i></i><span>'+ico('people')+c.limit+' 人上限</span><i></i><span>'+ico('link')+(c.offline?'离线局域网':'在线联机')+'</span></div>'+
- '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+btn('export',ico('backup')+'导出配置')+'</div><p id="connectionNote" role="status"></p></div></section>'+
- '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
- wrap(heading('Backpack','已选模组','<span class="count">'+active.length+'</span>'+link('library','管理模组'))+'<div class="shelf">'+shelf()+'</div>')+
- '</div>'+wrap(heading('Feather_Pencil','开服指南',link('help','使用帮助'))+
- '<div class="quickstart"><div><h3>01　搭配模组</h3><p>从模组工坊选择组合，或粘贴 Steam 模组链接。方案仅保存在当前浏览器。</p></div>'+
- '<div><h3>02　连接电脑</h3><p>在 Windows 上点击「网页开服」，运行临时连接脚本，选择连接文件夹。无需安装本机面板。</p></div>'+
- '<div><h3>03　开服与关服</h3><p>确认方案后启动官方服务端。点击「保存关服」，等到已停服再结束连接。</p><button class="link" data-action="desktop">查看完整本机版</button></div></div>');
+ '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+(c.native?btn('nativeInfo','存档详情'):btn('export',ico('backup')+'导出配置'))+'</div><p id="connectionNote" role="status"></p></div></section>'+
+ '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',c.native?link('nativeInfo','存档详情'):link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
+ wrap(heading('Backpack','已选模组','<span class="count">'+active.length+'</span>'+(c.native?link('inventory','查看模组'):link('library','管理模组')))+'<div class="shelf">'+shelf()+'</div>')+
+ '</div><div class="arrival-foot">'+link('detect',hasLink()?'重新检测':'检测本机')+link('steam','安装指南')+link('desktop','完整本机版')+'</div>';
  refreshLink();mountScenes();
 }
 function webForm(f){
@@ -280,10 +430,10 @@ function webForm(f){
 }
 function newPlan(){
  if(!guard())return;
- show('新建开服方案','<form id="create">'+webForm({name:'',desc:'',limit:6,pause:true,pvp:false,offline:true})+
+ show('新建服务器','<form id="create">'+webForm({name:'',desc:'',limit:6,pause:true,pvp:false,offline:true})+
  '<h3 class="divider">世界与模组</h3><div class="formgrid"><label>地表预设<select name="preset">'+options(model.presets,'SURVIVAL_TOGETHER')+'</select></label>'+
- '<label>模组组合<select name="copyMods"><option value="">从空白开始</option>'+options(Object.fromEntries(model.clusters.map(k=>[k.id,'沿用 '+k.name])),c.id)+'</select></label>'+
- toggle('caves','开启洞穴',true)+'</div><p class="sub">创建后可调整世界规则。取消离线局域网即为在线模式，需要在自己的电脑上添加 Klei 令牌。</p></form>'+foot('build','创建方案'),true);
+ '<label>模组组合<select name="copyMods"><option value="">从空白开始</option>'+options(Object.fromEntries(model.clusters.map(k=>[k.id,'沿用 '+k.name])),'')+'</select></label>'+
+ toggle('caves','开启洞穴',true)+'</div><p class="sub">下一步设置世界规则和模组。取消离线局域网即为在线模式，需在本机添加 Klei 令牌。</p></form>'+foot('build','下一步 · 世界规则'),true);
 }
 function webValues(el){
  const f=el.elements;
@@ -298,9 +448,10 @@ function planSettings(){
  wrap(heading('Chest','方案详情')+'<div class="infolist"><p>地表预设<span>'+esc(model.presets[c.worlds.Master.preset])+'</span></p><p>洞穴<span>'+(c.caves?'已启用':'已关闭')+'</span></p><p>已选模组<span>'+enabled(c.mods).length+'</span></p><p>游戏端口<span>'+(c.caves?'11000 / 11001':'11000')+'</span></p></div><p class="sub">预设和洞穴在新建方案时选择。点击当前方案名称可切换方案。</p><div class="dirs row">'+link('create','新建方案')+link('switch','切换方案')+'</div>')+'</div>'+savebar();
 }
 function webHelp(){
- show('使用帮助','<p>方案保存在当前浏览器，清除站点数据前请先导出。游戏进度独立保存在开服电脑上。</p><p>在 Windows 的 Chrome 或 Edge 打开首页，点击「网页开服」。连接脚本运行期间可直接从网页开关服。关闭网页后，可以重新选择原连接目录继续管理。</p><p>请仅授权自己的 DST-Camp 连接目录。不要分享或同步它。点击方案名旁的连接状态可查看存档路径与结束连接。</p><p>手机和不支持目录授权的浏览器仍可配置、导出。流量有限时可关闭首页动效。</p><a class="link" href="'+project+'" target="_blank" rel="noreferrer">GitHub 项目与使用说明</a>'+foot('desktop','完整本机版','返回'));
+ show('使用帮助','<p>方案保存在当前浏览器，清除站点数据前请先导出。游戏进度独立保存在开服电脑上。</p><p>在 Windows 的 Chrome 或 Edge 打开首页，点击「检测本机」。连接脚本运行期间可直接从网页开关服。关闭网页后，可以重新选择原连接目录继续管理。</p><p>请仅授权自己的 DST-Camp 连接目录。不要分享或同步它。点击方案名旁的连接状态可查看存档路径与结束连接。</p><p>手机和不支持目录授权的浏览器仍可配置、导出。流量有限时可关闭首页动效。</p><a class="link" href="'+project+'" target="_blank" rel="noreferrer">GitHub 项目与使用说明</a>'+foot('desktop','完整本机版','返回'));
 }
 function webAction(action){
+ if(!c&&action==='export')return newPlan();
  if(action==='settings')return go('settings');
  if(action==='export'){
   show('导出服务器配置','<p>'+esc(c.name)+' · '+(c.caves?'地表和洞穴':'仅地表')+' · '+enabled(c.mods).length+' 个模组</p>'+
@@ -312,11 +463,11 @@ function webAction(action){
   download(c,value('exportPass'));closeDialog();toast('已生成配置包，解压后可查看使用说明。');
  }
  if(action==='desktop'){
-  show('完整本机版（可选）','<p>只需开关服时可直接使用首页的「网页开服」。需要管理原有存档、查看完整日志、备份时可选择 Windows 本机版。两种方式的存档目录独立。</p>'+
+  show('完整本机版（可选）','<p>只需开关服时可直接使用首页的「检测本机」。需要管理原有存档、查看完整日志、备份时可选择 Windows 本机版。两种方式的存档目录独立。</p>'+
   '<ol class="howto"><li>在 Steam 工具中安装 Don’t Starve Together Dedicated Server。安装 Python 3.12 或更高版本，并运行 <code>python -m pip install psutil</code>。</li>'+
-  '<li>解压导出的配置包，将 <code>'+esc(c.id)+'</code> 整个文件夹放入「文档 → Klei → DoNotStarveTogether」。如有同名存档，请先备份，避免直接覆盖。'+(c.offline?'':'在线联机需在该存档目录添加自己的 cluster_token.txt。')+'</li>'+
+  '<li>本机版自动识别「文档 → Klei → DoNotStarveTogether」下的专用服存档。如要导入，请将配置包内的 Camp_… 文件夹放入该目录，不要覆盖原有存档。在线联机请在本地添加 cluster_token.txt。</li>'+
   '<li>下载并解压本机版，双击 <code>start.cmd</code>。在本机面板切换到这个存档后点击「启动服务器」。</li></ol>'+
-  '<div class="modalfoot">'+btn('export','导出配置')+'<a class="btn gold" href="'+archive+'" rel="noreferrer">下载本机版</a></div>',true);
+  '<div class="modalfoot">'+(c&&!c.native?btn('export','导出配置'):btn('close','返回'))+'<a class="btn gold" href="'+archive+'" rel="noreferrer">下载本机版</a></div>',true);
  }
 }
 
@@ -413,7 +564,7 @@ function top(icon,title,sub){
  return '<div class="crumb"><button class="link" data-go="home">'+ico('left')+'营地总览</button><span>/</span><button class="link" data-action="switch">'+esc(c.name)+ico('down')+'</button></div><div class="section-title">'+img(icon)+'<h1>'+title+'</h1><small>'+sub+'</small></div>';
 }
 function savebar(){
- return '<div class="savebar"><span id="changes"></span><div class="row">'+btn('discard','撤销修改')+btn('save',ico('tick')+'保存设置','gold')+'</div></div>';
+ return '<div class="savebar"><span id="changes"></span><div class="row">'+btn('discard','撤销修改')+btn('save',ico('tick')+'保存设置','gold')+setupBar()+'</div></div>';
 }
 function saveState(){
  if(!$('#changes'))return;
@@ -425,8 +576,9 @@ function notices(){
  return c.warnings.map(t=>'<p class="notice">'+esc(t)+'</p>').join('');
 }
 function modPage(){
+ const guide=configPending()?'<p class="notice">去 Steam 创意工坊复制模组 ID 或链接，再点「添加模组」。也可以跳过模组，直接确认配置。</p>':'';
  main.innerHTML=top('Hammer','模组工坊','地表和洞穴共用同一套模组')+
- wrap('<div class="tools"><label class="search">'+ico('search')+'<input id="search" placeholder="搜索模组名称或 ID" aria-label="搜索模组" value="'+esc(q)+'"></label>'+
+ guide+wrap('<div class="tools"><label class="search">'+ico('search')+'<input id="search" placeholder="搜索模组名称或 ID" aria-label="搜索模组" value="'+esc(q)+'"></label>'+
  '<a class="link" target="_blank" rel="noreferrer" href="https://steamcommunity.com/app/322330/workshop/">Steam 创意工坊 ↗</a>'+btn('packs',img('Backpack')+'我的组合')+btn('addmod','＋ 添加模组','gold')+'</div>'+notices()+
  '<div class="row filters"><div id="modtabs"></div><button class="link end" data-action="none">全部停用</button></div><div class="modgrid"></div>')+savebar();
  filterMods();
@@ -535,7 +687,7 @@ function formValues(el){
 }
 function switcher(){
  if(!guard())return;
- show(publicMode?'切换方案':'选择服务器','<div class="picklist">'+model.clusters.map(k=>'<button data-choose="'+esc(k.id)+'">'+img('Tent')+'<span>'+esc(k.name)+'<small>'+esc(k.id)+'</small></span>'+(k.id===c.id?ico('tick'):ico('right'))+'</button>').join('')+'</div>'+foot('create',publicMode?'＋ 新建方案':'＋ 新建服务器','关闭'));
+ show(publicMode?'选择服务器或草稿':'选择服务器','<div class="picklist">'+model.clusters.map(k=>'<button data-choose="'+esc(k.id)+'">'+img('Tent')+'<span>'+esc(k.name)+'<small>'+(publicMode?(onDisk(k.id)?'本机存档 · '+esc(onDisk(k.id).folder):'浏览器草稿 · '+esc(k.id)):esc(k.id))+'</small></span>'+(k.id===c?.id?ico('tick'):ico('right'))+'</button>').join('')+'</div>'+foot('create',publicMode?'＋ 新建服务器':'＋ 新建服务器','关闭'));
 }
 function help(){
  if(publicMode)return webHelp();
@@ -575,12 +727,14 @@ function setChanges(){
 }
 async function doAction(act){
  if(act==='motion')toggleScenes();
+ if(publicMode&&setupActions.includes(act))return setupAction(act);
  if(publicMode&&webActions.includes(act))return linkAction(act);
  if(publicMode&&['export','desktop','zip','settings'].includes(act))return webAction(act);
  if(act==='create')creation();
  if(act==='close')closeDialog();
  if(act==='switch')switcher();
  if(act==='world')go('rules');
+ if(publicMode&&act==='library'&&c?.native)return inventoryAction();
  if(act==='library'){if(page==='mods')closeDialog();else go('mods')}
  if(act==='help')help();
  if(act==='logs'){show('运行日志',logBody(true),true);logDialog=true;fillLogs(true)}
@@ -605,6 +759,7 @@ async function doAction(act){
  }
  if(act==='build'){
   const data=await api('create',formValues($('#create')));
+  if(publicMode){apply(data);setupId=c.id;sessionStorage.setItem('camp-setup',c.id);go('rules',true);return}
   apply(data);go('home',true);toast(publicMode?'新方案已保存，可继续调整模组和世界规则。':'新服务器已创建。首次开服前可调整地图生成规则。');
  }
  if(act==='addmod')addDialog();
@@ -624,10 +779,11 @@ async function doAction(act){
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');
  if(!el||el.disabled||pending)return;
- const d=el.dataset;
+ const d=el.dataset;if(publicMode)probeEpoch++;
  pending=true;
  try{
-  if(d.go)go(d.go);
+  if(publicMode&&!c&&d.go&&d.go!=='home')newPlan();
+  else if(d.go)go(d.go);
   else if(d.action)await doAction(d.action);
   else if(d.region){shard=d.region;go('rules')}
   else if(d.choose){apply(await api('model',{id:d.choose}));go('home',true)}
@@ -663,8 +819,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='modid')$('[data-action="add"]').click()});
 const timer=publicMode?null:setInterval(poll,3000);
-api('model',{id:localStorage.getItem('camp-id')}).then(data=>{apply(data);go(location.hash.slice(1)||'home',true)}).catch(e=>{main.innerHTML=wrap(empty(e.message))});
+if(publicMode)publicBoot().catch(e=>{main.innerHTML=wrap(empty(e.message))});
+else api('model',{id:localStorage.getItem('camp-id')}).then(data=>{apply(data);go(location.hash.slice(1)||'home',true)}).catch(e=>{main.innerHTML=wrap(empty(e.message))});
 
 
-
-if(publicMode)resume();

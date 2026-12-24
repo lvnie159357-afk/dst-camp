@@ -4,14 +4,22 @@
 
 [打开永恒营地网页版](https://lvnie159357-afk.github.io/dst-camp/)　·　[下载 Windows 本机版和网页源码](https://github.com/lvnie159357-afk/dst-camp/archive/refs/heads/main.zip)
 
+## 首次打开
+
+每位访客只管理自己的电脑。主页优先恢复已授权的连接。在 Windows 上，如果本机运行新版完整面板，网页会检查本机是否安装服务端并已有存档。浏览器可能要求[本地网络访问许可](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access)。检测只访问本机 `127.0.0.1:17329/camp-discovery`，只返回安装和存档是否存在。找到后会在当前标签页打开 `127.0.0.1:17328`，管理请求由本机面板处理。
+
+没有完整面板时可以点击「检测本机」。按提示授权临时连接后，脚本会检查 Windows 文档中的 `Klei\DoNotStarveTogether` 和 `%LOCALAPPDATA%\DST-Camp\Worlds`。只识别包含 `cluster.ini` 和 `Master\server.ini` 的专用服。已有服务器可直接选择并启动，原存档配置保持不变。浏览器只在本地读取连接目录中的摘要，摘要包含房间名、目录名、游戏模式、端口、人数和模组编号，不包含密码或令牌。请勿共享连接目录。
+
+如没有存档，依次完成 Steam 工具安装、世界规则设置和创意工坊模组选择。新建服务器默认不启用任何模组。未连接时仍可编辑草稿和导出配置。
+
 ## 直接在网页上开服
 
 使用 Windows 电脑上的新版 Chrome 或 Edge。先在 Steam 库的「工具」中安装 **Don't Starve Together Dedicated Server**。这种方式无需安装 Python 或下载完整面板。浏览器需要用户授权和本地进程协作，每次开始连接时要运行一次随网页提供的 PowerShell 脚本。
 
-1. 在网页上创建或选择方案，核对服务器设置、地图、模组和房间人数。首次试用可选择离线局域网、新建空白模组方案。
-2. 点击「网页开服」，展开并审阅 [连接脚本](camp-link.ps1)。仅在信任代码时操作。在普通权限的 Windows PowerShell ISE 中新建空白脚本，将页面显示的完整源码复制到编辑区，按 Ctrl+A 全选，再按 [F8 运行所选内容](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.core/about/about_windows_powershell_ise?view=powershell-5.1)。也可以使用支持多行输入的 PowerShell 终端。不需要管理员权限，无需更改系统安全设置。
+1. 已有服务器可直接点「检测本机」。新玩家点「新建服务器」，填写房间信息，设置世界规则和地图，在 Steam 创意工坊找模组并添加 ID 或详情页链接，然后确认配置。
+2. 当网页提示连接时，展开并审阅 [连接脚本](camp-link.ps1)。仅在信任代码时操作。在普通权限的 Windows PowerShell ISE 中新建空白脚本，将页面显示的完整源码复制到编辑区，按 Ctrl+A 全选，再按 [F8 运行所选内容](https://learn.microsoft.com/zh-cn/powershell/module/microsoft.powershell.core/about/about_windows_powershell_ise?view=powershell-5.1)。也可以使用支持多行输入的 PowerShell 终端。不需要管理员权限，无需更改系统安全设置。
 3. 看到「连接已开启」后，保留窗口。点击网页的「选择连接文件夹」，在文件夹选择窗口的地址栏输入 `%USERPROFILE%\DST-Camp` 并回车，选择此文件夹并允许读写。**只授权此专用目录。不要共享或同步它。**
-4. 点击「确认开服」，等待状态变为「运行中」。选择设置房间密码时，请在 PowerShell 的提示中输入。本次密码只写入本地存档中的 `cluster.ini`。每次启动时都需要重新选择是否设密码。
+4. 新建时点击「创建服务器」，确认文件写入后再启动。已有服务器选择「启动服务器」并确认，等待状态变为「运行中」。从原存档直接启动会保留已有密码。用浏览器草稿启动时，在 PowerShell 的提示中输入可选的房间密码，未勾选设置密码时会清空该草稿对应房间的密码。
 5. 结束游戏后点击「保存关服」，等待「已停服」。本次连接可继续开服。点击方案名右侧的连接状态，选择「结束连接」，再关闭 PowerShell。
 
 关闭标签页不会自动关闭游戏。重开网页后，如浏览器要求再次授权，请重新选择同一连接目录。原脚本仍运行时无需重复运行。若使用 PowerShell 控制台，还可以在终端等待指令时按 Q 请求保存关服并退出。请避免在运行中强制关闭 PowerShell 或关机。
@@ -26,7 +34,7 @@
 
 ## 仅用网页创建配置
 
-1. 选择「新建方案」，填写房间名、人数上限并选择世界预设。默认启用离线局域网，在线联机时请取消此选项。
+1. 选择「新建服务器」，填写房间名、人数上限并选择世界预设。默认启用离线局域网，在线联机时请取消此选项。
 2. 在「模组工坊」勾选模组，或粘贴 Steam 创意工坊详情页链接。可把模组组合保存起来，用于其他方案。请确认服务端模组来源可信、版本兼容。
 3. 在「世界规则」分别设置地表和洞穴，点击「保存设置」。地图生成选项适用于新世界。
 4. 回到「营地总览」，选择「导出配置」。可在下载时设置房间密码。

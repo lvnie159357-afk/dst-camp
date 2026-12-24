@@ -216,6 +216,34 @@ class LocalPanel(ThreadingHTTPServer):
     allow_reuse_address=False
     allow_reuse_port=False
 
+class Discovery(BaseHTTPRequestHandler):
+    # The public website may see only installation and availability flags.
+    def log_message(self,*args):pass
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(4)
+    def do_GET(self):
+        origin='https://lvnie159357-afk.github.io'
+        if (self.headers.get('Host')!='127.0.0.1:17329' or
+            self.headers.get('Origin')!=origin or self.path!='/camp-discovery'):
+            self.send_error(403)
+            return
+        data=json.dumps(dict(app='dst-camp-v3',installed=EXE.is_file(),found=bool(clusters()))).encode()
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin',origin)
+        self.send_header('Vary','Origin')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Content-Type','application/json')
+        self.send_header('Content-Length',str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+def announce_panel():
+    if PORT!=17328:return
+    try:listener=LocalPanel(('127.0.0.1',17329),Discovery)
+    except OSError:return
+    threading.Thread(target=listener.serve_forever,daemon=True).start()
+
 if __name__=='__main__':
     try:
         httpd=LocalPanel(('127.0.0.1',PORT),Handler)
@@ -224,6 +252,7 @@ if __name__=='__main__':
         if json.load(urllib.request.urlopen(URL+'/alive',timeout=2)).get('name')!='camp-dst-v1':raise
         webbrowser.open(URL)
     else:
+        announce_panel()
         if '--headless' not in sys.argv:webbrowser.open(URL)
         try:httpd.serve_forever()
         finally:httpd.server_close()

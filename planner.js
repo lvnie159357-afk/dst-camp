@@ -1,10 +1,10 @@
 import {catalog} from './catalog.js';
 import {zip} from './zip.js';
+import {inventory,linkState,active as isRunning} from './link.js?v=3';
 
 const storeKey='dst-camp-v1:'+location.pathname;
 const enabled=mods=>Object.keys(mods).filter(id=>mods[id]);
 const idPattern=/^[1-9]\d{4,11}$/;
-const starter=['378160973','661253977','1207269058','1618216788','1803285852','2078243581','2189004162','2287303119','2753774601','3050607025'];
 const presets=catalog.presets;
 const own=(object,key)=>Object.hasOwn(object,key);
 function validate(ok,msg){if(!ok)throw new Error(msg)}
@@ -49,19 +49,32 @@ function verify(d){
 }
 function read(){
  const saved=localStorage.getItem(storeKey);
- if(saved)return JSON.parse(saved);
- const demo=draft({name:'永恒营地',desc:'',limit:6,preset:'ENDLESS',pvp:false,pause:true,caves:true,offline:true},Object.fromEntries(starter.map(k=>[k,true])));
- const all=[demo];
- localStorage.setItem(storeKey,JSON.stringify(all));
- return all;
+ return saved?JSON.parse(saved):[];
+}
+function detected(x){
+ const worlds={};
+ for(const sh of x.caves?['Master','Caves']:['Master']){
+  worlds[sh]={port:x.ports[sh],created:true,locked:true,rules:{},preset:sh==='Master'?'LOCAL':'DST_CAVE'};
+ }
+ return {...x,worlds,native:true,modsLocked:true,mods:Object.fromEntries(x.mods.map(k=>[k,true])),warnings:[]};
+}
+function oldExample(x){
+ return x.rev===0&&x.name==='永恒营地'&&x.offline&&x.mode==='endless'&&x.limit===6&&x.caves&&
+ enabled(x.mods).sort().join(',')==='1207269058,1618216788,1803285852,2078243581,2189004162,2287303119,2753774601,3050607025,378160973,661253977';
 }
 export function plan(action,data){
  const list=read();
+ const saved=inventory().servers;
+ const onDisk=x=>saved.some(s=>s.id===x.id);
+ const found=saved.filter(s=>!list.some(x=>x.id===s.id)).map(detected);
+ const live=linkState();
+ const all=[...found,...list].sort((a,b)=>Number(onDisk(b))-Number(onDisk(a)));
  let active=list.find(x=>x.id===data.id);
  if(action==='create'){
-  const from=list.find(x=>x.id===data.copyMods);
+  const from=all.find(x=>x.id===data.copyMods);
   active=draft(data,from?.mods);
   list.push(active);
+  all.push(active);
  }else if(action==='save'){
   validate(active&&active.rev===data.rev,'方案已变更，请刷新后再修改。');
   if(data.settings){
@@ -70,13 +83,21 @@ export function plan(action,data){
   if(data.mods)active.mods=data.mods;
   for(const [s,patch] of Object.entries(data.rules??{}))Object.assign(active.worlds[s].rules,patch);
   active.rev++;
- }else validate(action==='model','请使用本机版执行这个操作。');
- active??=list[0];
- verify(active);
+ }else{
+  validate(action==='model','请使用本机版执行这个操作。');
+  active=all.find(x=>x.id===data.id);
+  if(data.initial){
+   if(isRunning(live))active=all.find(x=>x.id===live.id);
+   else if(saved.length&&!onDisk(active||{}))active=all.find(onDisk);
+   else if(active&&oldExample(active)&&!onDisk(active))active=null;
+  }
+  active??=all.find(x=>!oldExample(x)||onDisk(x));
+ }
+ if(active&&!active.native)verify(active);
  if(action!=='model')localStorage.setItem(storeKey,JSON.stringify(list));
  const mods={...catalog.mods};
- for(const id in active.mods)mods[id]??={name:'工坊模组 '+id,title:'',image:'Gears.png'};
- return {current:active,clusters:list,mods,rules:catalog.rules,choices:catalog.choices,presets,status:{worlds:Object.fromEntries(Object.keys(active.worlds).map(s=>[s,{state:'draft',loaded:[]}]))}};
+ for(const id in active?.mods)mods[id]??={name:'工坊模组 '+id,title:'',image:'Gears.png'};
+ return {current:active,clusters:all,mods,rules:catalog.rules,choices:catalog.choices,presets,status:{worlds:Object.fromEntries(Object.keys(active?.worlds||{}).map(s=>[s,{state:'draft',loaded:[]}]))}};
 }
 
 function overrides(w){

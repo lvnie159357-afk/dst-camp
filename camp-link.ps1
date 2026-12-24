@@ -1,5 +1,5 @@
 ﻿& {
-# 永恒营地 Windows 临时连接。只接受开服、保存关服和结束连接。
+# 永恒营地 Windows 临时连接。检测存档、创建新服、开服、保存关服和结束连接。
 # 无需管理员权限。脚本只启动已安装的 Klei 程序。所选工坊模组由服务端下载和运行。
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -19,9 +19,13 @@ if ([IO.File]::Exists($vdf)) {
 $installs = @($env:DST_SERVER)
 foreach ($lib in $libraries) { $installs += Join-Path $lib "steamapps\common\Don't Starve Together Dedicated Server" }
 $game = $installs | Where-Object { $_ -and [IO.File]::Exists((Join-Path $_ "bin64\$exeName")) } | Select-Object -First 1
-if (!$game) { throw '未找到官方专用服务器。请先从 Steam 库的「工具」安装 Don''t Starve Together Dedicated Server。' }
-$bin = Join-Path $game 'bin64'
-$setup = Join-Path $game 'mods\dedicated_server_mods_setup.lua'
+$standard = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Klei\DoNotStarveTogether'
+$statePaths = @{}
+$sessionInfo = @{}
+if ($game) {
+    $bin = Join-Path $game 'bin64'
+    $setup = Join-Path $game 'mods\dedicated_server_mods_setup.lua'
+}
 
 function Test-CampPath($path) {
     if ((Test-Path -LiteralPath $path) -and ((Get-Item -Force -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -89,7 +93,105 @@ function Set-CampMods($ids) {
         $backup.changed = $true
     }
 }
+# 仅读取专用服摘要。原始配置、房间密码与令牌均不写入连接目录。
+function Read-CampField($text,$field,$fallback) {
+    $m = [regex]::Match($text, '(?im)^[ \t]*' + $field + '[ \t]*=[ \t]*([^\r\n]*)')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return $fallback
+}
+function Get-CampSummary($path,$origin) {
+    $leaf = [IO.Path]::GetFileName($path)
+    if ($leaf -notmatch '\A[\p{L}\p{N}_][\p{L}\p{N}_. ()-]{0,119}\z') { return }
+    $ini = Join-Path $path 'cluster.ini'
+    $master = Join-Path $path 'Master\server.ini'
+    if (![IO.File]::Exists($ini) -or ![IO.File]::Exists($master)) { return }
+    Test-CampPath $path
+    Test-CampPath $ini
+    Test-CampPath (Join-Path $path 'Master')
+    Test-CampPath $master
+    $cfg = [IO.File]::ReadAllText($ini)
+    $name = Read-CampField $cfg 'cluster_name' $leaf
+    $limit = Read-CampField $cfg 'max_players' '6'
+    if ($limit -notmatch '^\d{1,3}$') { $limit='6' }
+    $caves = (Read-CampField $cfg 'shard_enabled' 'false') -eq 'true'
+    $caves = $caves -and [IO.File]::Exists((Join-Path $path 'Caves\server.ini'))
+    $ids = @()
+    $ports = @{}
+    $sections = @('Master')
+    if ($caves) { $sections += 'Caves' }
+    foreach ($part in $sections) {
+        $dir = Join-Path $path $part
+        Test-CampPath $dir
+        $server = Join-Path $dir 'server.ini'
+        Test-CampPath $server
+        $port = Read-CampField ([IO.File]::ReadAllText($server)) 'server_port' '10999'
+        if ($port -notmatch '^\d{1,5}$') { $port='10999' }
+        $ports[$part] = [int]$port
+        $mods = Join-Path $dir 'modoverrides.lua'
+        if ([IO.File]::Exists($mods)) {
+            Test-CampPath $mods
+            $lua = [IO.File]::ReadAllText($mods) -replace '(?m)--[^\r\n]*',''
+            foreach ($hit in [regex]::Matches($lua,'(?s)workshop-([1-9][0-9]{4,11})["'']\s*\]\s*=\s*\{((?:(?!workshop-).)*)')) {
+                if ($hit.Groups[2].Value -match '\benabled\s*=\s*true\b' -and $hit.Groups[1].Value -notin $ids) {
+                    $ids += $hit.Groups[1].Value
+                }
+            }
+        }
+    }
+    $managed = $origin -eq 'web' -and $leaf -cmatch '\ACamp_[a-f0-9]{12}\z' -and [IO.File]::Exists((Join-Path $path 'camp-world.txt'))
+    $id = if ($managed) { $leaf } else {
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try { 'Local_' + ([BitConverter]::ToString($hash.ComputeHash($utf8.GetBytes($path))).Replace('-','').ToLowerInvariant().Substring(0,24)) }
+        finally { $hash.Dispose() }
+    }
+    $statePaths[$id] = $path
+    return @{
+        id=$id; name=$name; folder=$leaf; origin=$origin; offline=((Read-CampField $cfg 'offline_cluster' 'false') -eq 'true')
+        caves=$caves; limit=[int]$limit; mode=(Read-CampField $cfg 'game_mode' 'survival'); ports=$ports; mods=@($ids | Select-Object -First 200)
+        console=((Read-CampField $cfg 'console_enabled' 'false') -eq 'true')
+    }
+}
+function Update-CampIndex {
+    $results = @()
+    $skipped = 0
+    $statePaths.Clear()
+    foreach ($root in @($standard,$worlds)) {
+        if (![IO.Directory]::Exists($root)) { continue }
+        $origin = if ($root -eq $worlds) { 'web' } else { 'klei' }
+        try {
+            foreach ($path in [IO.Directory]::GetDirectories($root)) {
+                try {
+                    $item = Get-CampSummary $path $origin
+                    if ($item) { $results += $item }
+                } catch { $skipped++ }
+            }
+        } catch { $skipped++ }
+    }
+    $revision = [guid]::NewGuid().ToString('N')
+    $catalog = @{session=$state.session; revision=$revision; servers=$results; skipped=$skipped}
+    Write-CampFile (Join-Path $box 'camp-index.json') ($catalog | ConvertTo-Json -Depth 6 -Compress)
+    $state.index = $revision
+}
+function Start-CampExisting($req) {
+    if (!$game) { throw 'install' }
+    if ($procs.Count -or (Get-Process -Name 'dontstarve_dedicated_server_nullrenderer*' -ErrorAction SilentlyContinue)) { throw 'busy' }
+    if ($req.id -isnot [string] -or !$statePaths.ContainsKey($req.id)) { throw 'missing' }
+    $path = $statePaths[$req.id]
+    $origin = if ([IO.Path]::GetDirectoryName($path) -eq $standard) { 'klei' } else { 'web' }
+    $saved = Get-CampSummary $path $origin
+    if (!$saved -or $saved.id -cne $req.id) { throw 'missing' }
+    if (!$saved.console) { throw 'console' }
+    $token = Join-Path $path 'cluster_token.txt'
+    Test-CampPath $token
+    if (!$saved.offline -and (![IO.File]::Exists($token) -or ![IO.File]::ReadAllText($token).Trim())) { throw 'token' }
+    $parts = @('Master')
+    if ($saved.caves) { $parts += 'Caves' }
+    Start-CampProcesses $saved.id $path $parts $saved.mods $saved.offline
+}
+
+
 function Start-CampWorld($req) {
+    if (!$game) { throw 'install' }
     if ($procs.Count -or (Get-Process -Name 'dontstarve_dedicated_server_nullrenderer*' -ErrorAction SilentlyContinue)) {
         throw 'busy'
     }
@@ -130,13 +232,14 @@ function Start-CampWorld($req) {
     }
     $dir = Join-Path $worlds $id
     $marker = Join-Path $dir 'camp-world.txt'
+    if ($req.action -eq 'create' -and [IO.File]::Exists((Join-Path $dir 'cluster.ini'))) { throw 'occupied' }
     if ([IO.Directory]::Exists($dir) -and ![IO.File]::Exists($marker)) { throw 'occupied' }
     New-CampFolder $dir
     if (![IO.File]::Exists($marker)) { Write-CampFile $marker $id }
     foreach ($sh in $parts) { New-CampFolder (Join-Path $dir $sh) }
     $token = Join-Path $dir 'cluster_token.txt'
     Test-CampPath $token
-    if (!$d.offline -and (![IO.File]::Exists($token) -or ![IO.File]::ReadAllText($token).Trim())) {
+    if ($req.action -eq 'start' -and !$d.offline -and (![IO.File]::Exists($token) -or ![IO.File]::ReadAllText($token).Trim())) {
         Write-Host "在线联机需要自己的 Klei 令牌，请保存到 $token 后再次开服。"
         throw 'token'
     }
@@ -158,6 +261,21 @@ function Start-CampWorld($req) {
         'bind_ip = 127.0.0.1','master_ip = 127.0.0.1','master_port = 10889',"cluster_key = $key",''
     ) -join "`n")
     foreach ($item in $files.GetEnumerator()) { Write-CampFile (Join-Path $dir $item.Key) $item.Value }
+    Update-CampIndex
+    if ($req.action -eq 'create') {
+        $state.id=$id
+        $state.phase='stopped'
+        $state.shards=@{}
+        return
+    }
+    Start-CampProcesses $id $dir $parts $ids $d.offline
+}
+function Start-CampProcesses($id,$dir,$parts,$ids,$offline) {
+    $sessionInfo.path = $dir
+    $cluster = [IO.Path]::GetFileName($dir)
+    $root = [IO.Path]::GetDirectoryName($dir)
+    $confDir = [IO.Path]::GetFileName($root)
+    $storage = [IO.Path]::GetDirectoryName($root)
     Set-CampMods $ids
     $state.id = $id
     $state.phase = 'starting'
@@ -169,8 +287,8 @@ function Start-CampWorld($req) {
         $info = New-Object System.Diagnostics.ProcessStartInfo
         $info.FileName = Join-Path $bin $exeName
         $info.WorkingDirectory = $bin
-        $info.Arguments = "-console -cluster $id -shard $sh -persistent_storage_root `"$base`" -conf_dir Worlds"
-        if ($d.offline) { $info.Arguments += ' -offline' }
+        $info.Arguments = "-console -cluster `"$cluster`" -shard $sh -persistent_storage_root `"$storage`" -conf_dir `"$confDir`""
+        if ($offline) { $info.Arguments += ' -offline' }
         $info.UseShellExecute = $false
         $info.RedirectStandardInput = $true
         $info.RedirectStandardOutput = $true
@@ -192,7 +310,7 @@ function Update-CampWorld {
         $alive++
         if ($state.phase -eq 'stopping') { $state.shards[$sh]='stopping'; continue }
         if ($state.shards[$sh] -ne 'running') {
-            $log = Join-Path $worlds "$($state.id)\$sh\server_log.txt"
+            $log = Join-Path $sessionInfo.path "$sh\server_log.txt"
             if (![IO.File]::Exists($log) -or [IO.File]::GetLastWriteTimeUtc($log) -eq $prior[$sh]) { continue }
             $lines = (Get-Content -LiteralPath $log -Tail 350 -Encoding UTF8 -ErrorAction SilentlyContinue) -join "`n"
             if ($lines -match 'LUA ERROR|Failed to load modoverrides' -or ($procs.Count -eq 2 -and $lines -match 'Shard server mode disabled')) {
@@ -229,12 +347,13 @@ $lockFile = Join-Path $base 'session.lock'
 Test-CampPath $lockFile
 try { $lock = [IO.File]::Open($lockFile,'OpenOrCreate','ReadWrite','None') }
 catch { throw '连接已经开启，请勿重复运行。' }
-$state = @{version=1; session=[guid]::NewGuid().ToString('N'); phase='idle'; id=''; ack=''; error=''; shards=@{}; mods=0 }
+$state = @{version=1; installed=[bool]$game; session=[guid]::NewGuid().ToString('N'); phase='idle'; id=''; ack=''; error=''; shards=@{}; mods=0 }
 $procs = @{}
 $prior = @{}
 $backup = @{changed=$false}
 $finishing = $false
 try {
+    Update-CampIndex
     Write-Host "连接已开启。请在网页上选择 $box" -ForegroundColor Green
     Write-Host "存档在 $worlds 。请保留本窗口，关服后可在网页中结束连接。"
     Write-Host '如网页意外关闭，可重新连接，或在此窗口按 Q 保存关服并退出。'
@@ -260,7 +379,11 @@ try {
                 try {
                     [IO.File]::Delete($requestFile)
                     if ($req.action -isnot [string]) { throw 'invalid' }
-                    if ($req.action -ceq 'start') {
+                    if ($req.action -ceq 'scan') {
+                        Update-CampIndex
+                    } elseif ($req.action -ceq 'open') {
+                        Start-CampExisting $req
+                    } elseif ($req.action -cin @('start','create')) {
                         Start-CampWorld $req
                     } elseif ($req.action -ceq 'stop' -and $procs.Count -and $req.id -is [string] -and $req.id -ceq $state.id) {
                         Stop-CampWorld
@@ -269,10 +392,10 @@ try {
                     } else { throw 'invalid' }
                 } catch {
                     $msg = $_.Exception.Message
-                    if ($msg -notin @('busy','invalid','occupied','token','password')) { Write-Warning $msg; $msg = 'local' }
+                    if ($msg -notin @('busy','invalid','occupied','token','password','console','missing','install')) { Write-Warning $msg; $msg = 'local' }
                     $state.error = $msg
                     if (!$procs.Count) { $state.phase='idle'; Restore-CampMods }
-                    elseif ($req.action -eq 'start' -and $msg -eq 'local' -and $state.phase -eq 'starting') { Stop-CampWorld }
+                    elseif ($req.action -in @('start','open') -and $msg -eq 'local' -and $state.phase -eq 'starting') { Stop-CampWorld }
                 }
             }
         }

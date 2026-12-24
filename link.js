@@ -2,6 +2,9 @@
 // The game, token, saves and PowerShell code are never read from that directory.
 const phases=['idle','starting','running','password','stopping','stopped','partial','failed','closed'];
 const notices={
+ console:'这个存档未开启控制台，无法安全关服。请先在 cluster.ini 的 [MISC] 下设置 console_enabled = true，再重新检测。',
+ missing:'存档已移动或不存在。请重新检测本机。',
+ install:'未检测到官方专用服务器。请先从 Steam 安装，再结束连接并重新运行脚本。',
  busy:'已有官方专用服务器在运行。请先在原来的面板或控制台保存关服。',
  invalid:'连接拒绝了无效或过期的操作。请核对方案，刷新后重试。',
  occupied:'存档位置已有其他文件，为避免覆盖，请新建一个方案。',
@@ -10,13 +13,15 @@ const notices={
 };
 const cache='dst-camp-folder-v1:'+location.pathname;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const code=/^Camp_[a-f0-9]{12}$/;
+const code=/^(?:Camp_[a-f0-9]{12}|Local_[a-f0-9]{24})$/;
 const guid=/^[a-f0-9]{32}$/;
 const noConnection='请先在 Windows 上运行连接脚本，再选择它创建的 DST-Camp 文件夹。';
 export const supported=window.top===window && window.isSecureContext &&
  typeof window.showDirectoryPicker==='function' && /Win/i.test(navigator.userAgentData?.platform||navigator.platform);
 export const active=s=>['starting','running','partial','stopping'].includes(s.phase);
 export const linkState=()=>state;
+let index={servers:[]};
+export const inventory=()=>index;
 let folder=null, state={phase:'offline',shards:{}}, timer, pending=false, failures=0;
 function announce(data,notice=''){
  const changed=['phase','session','id','ack','error'].some(k=>data[k]!==state[k])||
@@ -25,6 +30,7 @@ function announce(data,notice=''){
  if(changed||notice)dispatchEvent(new CustomEvent('camp-link',{detail:notice}));
 }
 function forget(notice=''){
+ index={servers:[]};
  folder=null;
  clearInterval(timer);
  announce({phase:'offline',shards:{}},notice);
@@ -67,6 +73,18 @@ async function read(dir,session){
  if(session&&session!==value.session)throw Error('PowerShell 已重新启动，请重新连接。');
  if(!Number.isSafeInteger(value.time)||Math.abs(Date.now()-value.time)>(value.phase==='password'?300000:12500))
    throw Error('连接已过期。请检查 PowerShell 窗口，重新运行脚本后再连接。');
+ if(value.phase!=='closed'&&value.index!==index.revision){
+  if(!guid.test(value.index))throw Error('请先结束旧版连接，再运行本页的新脚本。');
+  const file=await (await dir.getFileHandle('camp-index.json')).getFile();
+  if(file.size>2097152)throw Error('存档列表过大，请使用完整本机版。');
+  const data=JSON.parse(await file.text());
+  if(data.session!==value.session||data.revision!==value.index||!Array.isArray(data.servers)||
+    !data.servers.every(x=>code.test(x.id)&&typeof x.name==='string'&&typeof x.folder==='string'&&
+    ['web','klei'].includes(x.origin)&&Number.isInteger(x.limit)&&Array.isArray(x.mods)&&
+    x.mods.every(k=>typeof k==='string'&&/^[1-9]\d{4,11}$/.test(k))&&Number.isInteger(x.ports?.Master)&&
+    (!x.caves||Number.isInteger(x.ports?.Caves))))throw Error('无法确认存档列表，请再次检测。');
+  index=data;
+ }
  return value;
 }
 async function refresh(){

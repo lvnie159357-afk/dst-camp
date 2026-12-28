@@ -322,6 +322,42 @@ input[role=switch]:focus-visible+i{outline:2px solid var(--paper);outline-offset
 @media(max-width:680px){.modgrid,.rulegrid{grid-template-columns:minmax(0,1fr)}}
 
 
+/* Rollback */
+.controls .btn[data-action="rollback"]{min-width:110px}
+.rb-current,.rb-search,.rb-point{display:flex;align-items:center;gap:14px}
+.rb-current{justify-content:space-between;flex-wrap:wrap;gap:5px;margin-bottom:16px;color:var(--dim)}
+.rb-current strong{font:24px var(--brush);color:var(--paper);overflow-wrap:anywhere}
+.rb .tabs{padding-bottom:10px;border-bottom:1px solid #70533188}
+.rb .tabs button{font:21px var(--brush);padding:3px 20px}
+.rb-search{margin:15px 0 10px;color:var(--paper)}
+.rb-search small,.rb-point time{color:var(--dim);font-size:13px}
+.rb-search #rb-number{width:100px;height:36px;margin:0;color:var(--golden);font-weight:bold}
+.rb-list{position:relative;max-height:265px;overflow-y:auto;display:grid;gap:5px;margin-bottom:13px}
+.rb-point{display:grid;grid-template-columns:84px 1fr auto 22px;background:#100e0b99;color:var(--text);padding:10px 13px;text-align:left;border:1px solid #554730;min-height:45px}
+.rb-point:hover,.rb-point[aria-pressed=true]{border-color:var(--gold);background:#493519ab}
+.rb-point b,.rb-summary b{color:var(--golden);font-variant-numeric:tabular-nums}
+.rb-point .ic{visibility:hidden;color:var(--golden)}
+.rb-point[aria-pressed=true] .ic{visibility:visible}
+.rb-point:focus-visible{outline-offset:-3px}
+.rb-summary,.rb-none{padding:8px 15px;background:#0b080688;border-left:2px solid #b28b50}
+.rb .switchrow{padding:6px 0}
+.rb .switchrow small{color:var(--dim);margin-top:4px}
+.rb p.sub{margin:5px 0;font-size:14px}
+@media(max-width:1240px){.controls{gap:10px}.controls .btn[data-action=rollback]{min-width:94px;padding-inline:13px}}
+@media(max-width:680px){
+ .controls{gap:6px}
+ .controls .btn,.controls .btn[data-action=rollback]{font-size:clamp(15px,4.4vw,20px);min-width:0;padding-inline:5px;gap:3px}
+ .controls .ic{width:16px;height:16px}
+ .rb .tabs button{flex:1;padding:4px;font-size:18px}
+ .rb-search small{display:none}
+ .rb-point{grid-template-columns:62px 1fr 18px;gap:2px 5px;font-size:14px;padding:7px 9px}
+ .rb-point time{grid-column:2;font-size:12px}
+ .rb-point .ic{grid-column:3;grid-row:1/3}
+ .rb-list{max-height:176px}
+ .rb-current{font-size:13px}
+}
+@media(max-width:390px){.controls .btn .ic{display:none}}
+
 .quickstart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:9px 0}
 .quickstart h3{font-size:23px;color:var(--gold)}
 .quickstart p,.howto{color:#d0c0a3;font-size:14px;line-height:1.8;margin-top:10px}

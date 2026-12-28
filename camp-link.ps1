@@ -271,6 +271,7 @@ function Start-CampWorld($req) {
     Start-CampProcesses $id $dir $parts $ids $d.offline
 }
 function Start-CampProcesses($id,$dir,$parts,$ids,$offline) {
+    if ([IO.File]::Exists((Join-Path $dir '.camp-shared'))) { throw 'shared' }
     $sessionInfo.path = $dir
     $cluster = [IO.Path]::GetFileName($dir)
     $root = [IO.Path]::GetDirectoryName($dir)
@@ -392,7 +393,7 @@ try {
                     } else { throw 'invalid' }
                 } catch {
                     $msg = $_.Exception.Message
-                    if ($msg -notin @('busy','invalid','occupied','token','password','console','missing','install')) { Write-Warning $msg; $msg = 'local' }
+                    if ($msg -notin @('busy','invalid','occupied','token','password','console','missing','install','shared')) { Write-Warning $msg; $msg = 'local' }
                     $state.error = $msg
                     if (!$procs.Count) { $state.phase='idle'; Restore-CampMods }
                     elseif ($req.action -in @('start','open') -and $msg -eq 'local' -and $state.phase -eq 'starting') { Stop-CampWorld }

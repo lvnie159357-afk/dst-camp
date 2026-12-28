@@ -45,7 +45,7 @@
 
 用于管理原有存档、查看日志和备份。它和网页连接模式使用独立的存档目录。
 
-1. 在 Steam 库的「工具」分类中安装 **Don't Starve Together Dedicated Server**。安装 [Python 3.12 或更新版本](https://www.python.org/downloads/windows/)，将 Python 加入 PATH，再运行 `python -m pip install psutil`。
+1. 在 Steam 库的「工具」分类中安装 **Don't Starve Together Dedicated Server**。安装 [Python 3.12 或更新版本](https://www.python.org/downloads/windows/)，将 Python 加入 PATH，再运行 `python -m pip install psutil cryptography`。
 2. 先停服并备份。解压网页导出的 ZIP，将其中的 `Camp_…` 文件夹放到 `文档\Klei\DoNotStarveTogether\` 下，使该文件夹内直接包含 `cluster.ini` 和 `Master`。有同名存档时请勿直接覆盖。在线联机请在 `cluster.ini` 旁新建 `cluster_token.txt`，只在自己的电脑上写入服务端令牌。
 3. 下载并解压本机版，双击 `start.cmd`，浏览器会打开 [本机面板](http://127.0.0.1:17328/)。选择导入的存档，核对模组和世界规则，再点击「启动服务器」。也可以直接在本机面板新建存档。
 4. 本机面板会在启动时处理模组下载配置。首次下载可能耗时较长，请查看运行日志。结束时选择「保存关服」，待各分区退出后再关机。
@@ -53,6 +53,12 @@
 面板仅监听本机回环地址。关掉浏览器后，面板和游戏服务仍可运行。若未自动定位 Steam 游戏库，可将环境变量 `DST_SERVER` 设为专用服务器安装目录（包含 `bin64` 的文件夹）。若文档目录已重定向，请先核实系统实际使用的存档目录。
 
 需要手动开服时，可将配置包中 `mods/dedicated_server_mods_setup.lua` 的条目合并到服务端同名文件中。请保留原有条目，并按配置包中的「使用说明」启动各分区。不要将存档、令牌、配置包、日志或面板地址公开到网络。
+
+## 好友协同
+
+[分享和接手教程](SHARING.md) · [打开好友协同入口](https://lvnie159357-afk.github.io/dst-camp/#share)
+
+两人用完整 Windows 本机版轮流开同一份存档。首次由房主部署私有 Cloudflare Worker，用一次性邀请码绑定好友。开服前同步，正常关服后加密上传。首页显示「可接手」后再关机。协同需要 `cryptography`，双方各用自己的 Klei 令牌。
 
 ## 按存档号回档
 

@@ -358,6 +358,17 @@ input[role=switch]:focus-visible+i{outline:2px solid var(--paper);outline-offset
 }
 @media(max-width:390px){.controls .btn .ic{display:none}}
 
+.handoff{display:flex;align-items:center;gap:15px;margin:16px 2px 0;padding:13px 21px;background:#211b13e8;border:1px solid var(--line);box-shadow:inset 0 0 14px #080500a1}
+.handoff>.ic{width:30px;height:30px;color:var(--gold)}
+.handoff>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;flex:1;min-width:0}
+.handoff strong{font:23px var(--brush);color:var(--paper)}
+.handoff span{color:var(--dim);font-size:14px;overflow-wrap:anywhere}
+.handoff .btn,.team-actions .btn{font-size:19px;min-height:39px;padding:3px 16px}
+.team-actions{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}
+.team-name{overflow-wrap:anywhere}
+#teamSecret,#teamCode,#teamUrl,#teamToken,#inviteCode{margin-bottom:10px;font-family:monospace}
+@media(max-width:600px){.handoff{gap:8px;padding:12px}.handoff>.ic{display:none}.handoff span{font-size:12px}.handoff .btn{font-size:16px;padding-inline:10px}.team-actions .btn{flex:1}}
+
 .quickstart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin:9px 0}
 .quickstart h3{font-size:23px;color:var(--gold)}
 .quickstart p,.howto{color:#d0c0a3;font-size:14px;line-height:1.8;margin-top:10px}

@@ -2,6 +2,7 @@
 // The game, token, saves and PowerShell code are never read from that directory.
 const phases=['idle','starting','running','password','stopping','stopped','partial','failed','closed'];
 const notices={
+ shared:'此存档已绑定好友协同，请使用新版完整本机版开服。',
  console:'这个存档未开启控制台，无法安全关服。请先在 cluster.ini 的 [MISC] 下设置 console_enabled = true，再重新检测。',
  missing:'存档已移动或不存在。请重新检测本机。',
  install:'未检测到官方专用服务器。请先从 Steam 安装，再结束连接并重新运行脚本。',

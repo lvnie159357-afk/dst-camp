@@ -26,6 +26,7 @@ const icons={
  tick:'M3 12l6 7L21 5',lock:'M5 11h14v10H5zm3 0V7a4 4 0 1 1 8 0v4m-4 4v2',
  folder:'M2 6V4h8l2 3h9v4M2 6v14h18l2-10H5L2 20',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+ rollback:'M3 11a9 9 0 1 1 3 8M3 4v7h7m2-4v6l4 2',
  backup:'M4 6l8-3 8 3v12l-8 3-8-3zM4 6l8 4 8-4m-8 4v11M8 4.5l8 4V13',
 };
 const ico=n=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><path d="'+icons[n]+'" '+(['play','stop'].includes(n)?'fill="currentColor" stroke-width=".8"':'')+'/></svg>';
@@ -159,9 +160,10 @@ async function publicBoot(){
  await resume();
  apply(plan('model',{id:localStorage.getItem('camp-id'),initial:true}));
  if(c?.native||onDisk(c?.id))setupId='';
- const guide=location.hash==='#guide';
+ const guide=location.hash==='#guide', rollbackRoute=location.hash==='#rollback';
  go(c?.native?'home':location.hash.slice(1)||'home',true);
- if(!hasLink()&&!guide&&!configPending())checkAutomatic();
+ if(rollbackRoute)webRollback();
+ else if(!hasLink()&&!guide&&!configPending())checkAutomatic();
 }
 function pickServer(prefer){
  const data=plan('model',{id:prefer||localStorage.getItem('camp-id'),initial:!prefer});
@@ -183,7 +185,7 @@ function welcome(){
  '<div class="quickstart first-steps"><div><h3>01　安装工具</h3><p>打开 Steam 库，勾选「工具」，搜索并安装 '+steamTool+'。</p>'+link('steam','查看安装步骤')+'</div>'+
  '<div><h3>02　设置世界</h3><p>起个房间名，设置人数和联机模式，再分别调整地表与洞穴的世界规则。</p>'+link('create','开始配置')+'</div>'+
  '<div><h3>03　添加模组</h3><p>在创意工坊找到模组，把详情页链接或 ID 粘贴到模组工坊，确认后创建服务器。</p><a class="link" href="https://steamcommunity.com/app/322330/workshop/" target="_blank" rel="noreferrer">打开 Steam 创意工坊</a></div></div>')+
- '<div class="arrival-foot">'+(model.clusters.length?link('switch','打开已保存的方案'):'')+
+ '<div class="arrival-foot">'+link('rollback','存档回档')+(model.clusters.length?link('switch','打开已保存的方案'):'')+
  (linked?link('link','管理连接'):'<button class="link" data-action="localPanel">已有本机面板</button>')+'</div>';
  mountScenes();
 }
@@ -416,7 +418,7 @@ function planHome(){
  '<button class="eyebrow" data-action="switch">'+(onDisk(c.id)?'本机服务器':'配置草稿')+' '+ico('down')+'</button>'+
  '<div class="titlebar"><h1 title="'+esc(c.name)+'">'+esc(c.name)+'</h1><button class="badge" data-action="link" id="connection" aria-live="polite"></button></div>'+
  '<div class="statline"><span>'+ico('flag')+esc(preset)+'模式</span><i></i><span>'+ico('people')+c.limit+' 人上限</span><i></i><span>'+ico('link')+(c.offline?'离线局域网':'在线联机')+'</span></div>'+
- '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+(c.native?btn('nativeInfo','存档详情'):btn('export',ico('backup')+'导出配置'))+'</div><p id="connectionNote" role="status"></p></div></section>'+
+ '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+btn('rollback',ico('rollback')+'回档')+(c.native?btn('nativeInfo','存档详情'):btn('export',ico('backup')+'导出配置'))+'</div><p id="connectionNote" role="status"></p></div></section>'+
  '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',c.native?link('nativeInfo','存档详情'):link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
  wrap(heading('Backpack','已选模组','<span class="count">'+active.length+'</span>'+(c.native?link('inventory','查看模组'):link('library','管理模组')))+'<div class="shelf">'+shelf()+'</div>')+
  '</div><div class="arrival-foot">'+link('detect',hasLink()?'重新检测':'检测本机')+link('steam','安装指南')+link('desktop','完整本机版')+'</div>';
@@ -463,10 +465,10 @@ function webAction(action){
   download(c,value('exportPass'));closeDialog();toast('已生成配置包，解压后可查看使用说明。');
  }
  if(action==='desktop'){
-  show('完整本机版（可选）','<p>只需开关服时可直接使用首页的「检测本机」。需要管理原有存档、查看完整日志、备份时可选择 Windows 本机版。两种方式的存档目录独立。</p>'+
+  show('完整本机版（可选）','<p>只需开关服时可直接使用首页的「检测本机」。需要管理原有存档、查看完整日志、备份或回档时可选择 Windows 本机版。两种方式的存档目录独立。</p>'+
   '<ol class="howto"><li>在 Steam 工具中安装 Don’t Starve Together Dedicated Server。安装 Python 3.12 或更高版本，并运行 <code>python -m pip install psutil</code>。</li>'+
   '<li>本机版自动识别「文档 → Klei → DoNotStarveTogether」下的专用服存档。如要导入，请将配置包内的 Camp_… 文件夹放入该目录，不要覆盖原有存档。在线联机请在本地添加 cluster_token.txt。</li>'+
-  '<li>下载并解压本机版，双击 <code>start.cmd</code>。在本机面板切换到这个存档后点击「启动服务器」。</li></ol>'+
+  '<li>下载并解压本机版，双击 <code>start.cmd</code>。选中对应的服务器后，可以在停服状态下点击「回档」。</li></ol>'+
   '<div class="modalfoot">'+(c&&!c.native?btn('export','导出配置'):btn('close','返回'))+'<a class="btn gold" href="'+archive+'" rel="noreferrer">下载本机版</a></div>',true);
  }
 }
@@ -477,6 +479,7 @@ function controls(){
  const busy=state==='stopping';
  const ctl=st.active?btn('stop',ico('stop')+(busy?'正在关服':'保存关服'),'danger'):btn('start',ico('play')+'启动服务器','gold');
  return ctl.replace('<button','<button '+disabled(busy||other||!model.installed))+
+ btn('rollback',ico('rollback')+'回档').replace('<button','<button '+(editLocked()?'disabled title="请先保存关服"':''))+
  btn('backup',ico('backup')+'备份存档').replace('<button','<button '+disabled(editLocked()));
 }
 function note(){
@@ -725,7 +728,99 @@ function setChanges(){
  }
  return changes;
 }
+const ranges={all:'全服',Master:'仅地表',Caves:'仅洞穴'};
+let historyData,selection,confirmed;
+const period=p=>'第 '+p.day+' 天 · '+(seasons[p.season]||'未知季节');
+const selectedShards=()=>selection.scope==='all'?keys(historyData.worlds):[selection.scope];
+function choicesForScope(){
+ const groups=selectedShards().map(sh=>historyData.worlds[sh]);
+ return groups[0].filter(row=>groups.every(g=>g.some(p=>p.number===row.number))&&
+  groups.some(g=>g[0]?.number>row.number));
+}
+function webRollback(){
+ show('存档回档','<p>先保存关服，再打开新版 Windows 本机面板。在主页点击「回档」，选择存档号、世界分区和是否恢复玩家背包。</p>'+
+  '<p class="sub">回档只在本机执行。完整面板读取文档中 Klei 的专用服存档。临时连接创建的世界保存在另一目录，浏览器草稿没有游戏进度。</p>'+
+  '<p>请先核对服务器名和存档目录。确认回档后会自动备份，不会自动开服。</p>'+
+  '<div class="modalfoot">'+btn('desktop','本机版说明')+'<a class="btn gold" href="'+localPanel+'#rollback" rel="noreferrer" target="_blank">打开本机面板</a></div>',true);
+}
+function rollbackDialog(){
+ const worlds=historyData.worlds;
+ const choices=choicesForScope();
+ if(!choices.some(p=>p.number===selection.number))selection.number=choices[0]?.number;
+ const summary=keys(worlds).map(sh=>zh[sh]+' '+(worlds[sh].length?'#'+worlds[sh][0].number:'暂无存档')).join('　');
+ const tabsHtml=worlds.Caves?tabs('scope',ranges,selection.scope):'';
+ const rows=choices.map(p=>{
+  const other=selection.scope==='all'&&worlds.Caves?.find(v=>v.number===p.number);
+  const day=other&&other.day!==p.day?'地表 '+p.day+' 天 · 洞穴 '+other.day+' 天':period(p);
+  return '<button type="button" class="rb-point" data-point="'+p.number+'" aria-pressed="'+(selection.number===p.number)+'"><b>#'+p.number+'</b><span>'+day+'</span><time>'+p.saved+'</time>'+ico('tick')+'</button>';
+ }).join('');
+ show('存档回档','<div class="rb"><div class="rb-current"><strong>'+esc(c.name)+'</strong><span>当前　'+summary+'</span></div>'+
+  tabsHtml+(choices.length?
+  '<div class="rb-search"><label for="rb-number">目标存档号</label><input id="rb-number" inputmode="numeric" autocomplete="off" maxlength="10" value="'+selection.number+'"><small>也可点选下方存档</small></div>'+
+  '<div class="rb-list">'+rows+'</div>'+
+  toggle('rbPlayers','同步回退玩家和背包',selection.players,'包含所有分区的玩家、装备、位置和登录分区。')+
+  '<p class="sub" id="rb-advice"></p><p class="sub">确认后自动备份，回档完成后保持关服。</p>':
+  '<p class="rb-none">'+(selection.scope==='all'&&worlds.Caves?'暂无两区共有的较早存档，可切换到单个分区查看。':'暂无较早的完整存档。')+'</p>')+
+  '</div>'+(choices.length?foot('rb-preview','核对回档'): '<div class="modalfoot">'+btn('close','关闭')+'</div>'),true);
+ updatePoint(true);
+}
+function updatePoint(scroll=false){
+ const input=$('#rb-number');
+ if(!input)return;
+ const n=/^\d+$/.test(input.value)?Number(input.value):NaN;
+ const point=choicesForScope().find(p=>p.number===n);
+ selection.number=point?.number;
+ selection.players=$('[name="rbPlayers"]').checked;
+ for(const el of $$('[data-point]')){
+  const selected=Number(el.dataset.point)===selection.number;
+  el.setAttribute('aria-pressed',String(selected));
+  if(selected&&scroll)el.parentElement.scrollTop=el.offsetTop;
+ }
+ $('[data-action="rb-preview"]').disabled=!point;
+ $('#rb-advice').textContent=!point?'请填写列表中可用的存档号。':
+  (selection.scope!=='all'||!selection.players?'部分回档可能导致物品重复或缺失。':'将按该编号或之前最近的有效角色记录恢复。');
+}
+async function previewRollback(){
+ updatePoint();
+ if(selection.number===undefined)return;
+ const request={...selection,id:c.id,rev:historyData.rev};
+ const view=await api('preview',request);
+ confirmed=request;
+ const detail=entries(view.rows).map(([sh,p])=>'<p><b>'+zh[sh]+'　#'+p.latest+' → #'+p.number+'</b>　'+period(p)+'　'+p.saved+'</p>').join('');
+ const profiles=view.profiles.map((p,i)=>'玩家 '+(i+1)+' · '+zh[p.shard]+' #'+p.number).join('　');
+ const untouched=keys(historyData.worlds).filter(sh=>!view.rows[sh]).map(sh=>zh[sh]+'世界保持不变。').join('');
+ show('确认回档','<p>「'+esc(c.name)+'」 · '+ranges[request.scope]+'</p><div class="rb-summary">'+detail+'</div>'+
+  '<p>'+untouched+(view.players?(profiles||'没有已保存的玩家角色。'):'保留所有玩家当前的角色、背包和位置。')+'</p>'+
+  (view.align?'<p class="sub">为保持编号同步，将选中内容写入最新存档号。部分回档可能导致物品重复或缺失。</p>':'')+
+  '<p class="sub">先备份再回档。较新的相关记录会移到备份目录，服务器不会自动启动。</p>'+
+  '<div class="modalfoot">'+btn('rb-back','返回修改')+btn('rb-apply','确认回档','danger')+'</div>',true);
+}
+async function executeRollback(){
+ if(!confirmed||confirmed.id!==c.id)return;
+ const request=confirmed;
+ confirmed=null;
+ show('正在回档','<p>正在备份和校验存档，请勿启动服务器。</p>');
+ try{
+  const result=await api('rollback',{...request,confirm:true});
+  show('回档完成','<p>已恢复「'+esc(c.name)+'」的 '+ranges[request.scope]+' #'+result.number+' 存档内容。服务器保持关闭。</p>'+
+   '<p class="sub">回档前的备份</p><p class="paths">'+esc(result.file)+'</p>'+foot('backups','打开备份目录','完成'));
+ }catch(e){
+  show('回档结果','<p>'+esc(e.message)+'</p><div class="modalfoot">'+btn('close','关闭')+'</div>');
+ }
+ try{st=await api('status',{id:c.id});refreshHome()}catch{$('#lost').hidden=false}
+}
+
 async function doAction(act){
+ if(publicMode&&act==='rollback')return webRollback();
+ if(act==='rollback'){
+  confirmed=null;
+  historyData=await api('points',{id:c.id});
+  selection={scope:'all',players:true};
+  rollbackDialog();
+ }
+ if(act==='rb-preview')await previewRollback();
+ if(act==='rb-back')rollbackDialog();
+ if(act==='rb-apply')await executeRollback();
  if(act==='motion')toggleScenes();
  if(publicMode&&setupActions.includes(act))return setupAction(act);
  if(publicMode&&webActions.includes(act))return linkAction(act);
@@ -785,6 +880,11 @@ document.addEventListener('click',async e=>{
   if(publicMode&&!c&&d.go&&d.go!=='home')newPlan();
   else if(d.go)go(d.go);
   else if(d.action)await doAction(d.action);
+  else if(d.scope){
+   selection={scope:d.scope,players:d.scope==='all'};
+   rollbackDialog();
+  }
+  else if(d.point){$('#rb-number').value=d.point;updatePoint()}
   else if(d.region){shard=d.region;go('rules')}
   else if(d.choose){apply(await api('model',{id:d.choose}));go('home',true)}
   else if(d.inspect)inspect(d.inspect);
@@ -801,6 +901,7 @@ document.addEventListener('click',async e=>{
 });
 document.addEventListener('input',e=>{
  const el=e.target;
+ if(el.id==='rb-number'||el.name==='rbPlayers')updatePoint(el.id==='rb-number');
  if(el.id==='search'){q=el.value;filterMods()}
  if(el.closest('#settings')){dirty=true;saveState()}
  if(el.closest('#create'))tokenState();
@@ -820,6 +921,11 @@ document.addEventListener('submit',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='modid')$('[data-action="add"]').click()});
 const timer=publicMode?null:setInterval(poll,3000);
 if(publicMode)publicBoot().catch(e=>{main.innerHTML=wrap(empty(e.message))});
-else api('model',{id:localStorage.getItem('camp-id')}).then(data=>{apply(data);go(location.hash.slice(1)||'home',true)}).catch(e=>{main.innerHTML=wrap(empty(e.message))});
+else api('model',{id:localStorage.getItem('camp-id')}).then(data=>{
+ const route=location.hash.slice(1);
+ apply(data);
+ go(route||'home',true);
+ if(route==='rollback'&&c)$('[data-action="rollback"]').click();
+}).catch(e=>{main.innerHTML=wrap(empty(e.message))});
 
 

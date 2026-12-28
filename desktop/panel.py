@@ -3,6 +3,7 @@ import sys, os, json, time, threading, re, secrets, subprocess, webbrowser, mime
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 import psutil
+import rollback
 from campdata import (STATIC, ROOT, EXE, SERVER, SAFE, SANDBOX, clusters, settings, server_data,
     library, snapshot, create, save, prepare, read, shards)
 from rules import PRESETS, RULES, CHOICES, check
@@ -148,6 +149,14 @@ def api(path,d):
         c=clusters().get(d.get('id'))
         check(c,'请重新选择服务器。')
         if path=='/api/status':return status(c)
+        if path in ('/api/points','/api/preview','/api/rollback'):
+            def ensure_idle():
+                check(not any(k[0] in (c.name,'?') for k in [*running(),*external()]),
+                      '请先保存关服，等待地表和洞穴都停止后再回档。')
+            ensure_idle()
+            if path=='/api/points':return rollback.inspect(c)[1]
+            if path=='/api/preview':return rollback.plan(c,d)[1]
+            return rollback.restore(c,d,ensure_idle)
         if path=='/api/start':start(c)
         elif path=='/api/stop':stop(c)
         elif path in ('/api/save','/api/backup'):

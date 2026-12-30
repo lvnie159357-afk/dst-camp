@@ -34,7 +34,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def call(b,op,body=None,blob=None,admin=None):
     payload=json.dumps(dict(body or {},id=b.get('lock','')),separators=(',',':')).encode()
-    headers={'Content-Type':'application/json','X-Camp-Auth':b['auth']}
+    headers={'Content-Type':'application/json','X-Camp-Auth':b['auth'],
+             'User-Agent':'DST-Camp/1.0 (Windows; dedicated server panel)'}
     if admin:headers['X-Camp-Admin']=admin
     if blob is not None:
         headers.update({'Content-Type':'application/octet-stream','X-Camp-Meta':payload.decode()})

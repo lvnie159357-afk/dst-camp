@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 import psutil
 import rollback
-import handoff
+import updater
 from campdata import (STATIC, ROOT, EXE, SERVER, SAFE, SANDBOX, clusters, settings, server_data,
     library, snapshot, create, save, prepare, read, shards)
 from rules import PRESETS, RULES, CHOICES, check
@@ -17,7 +17,7 @@ LOCK=threading.RLock()
 jobs={}
 events={}
 stopping=set()
-watching=set()
+launch={'phase':'idle','id':''}
 
 def running():
     return {k:p for k,p in jobs.items() if p.poll() is None}
@@ -39,6 +39,13 @@ def external():
 
 def start(c):
     check(not running() and not external(),'已有专用服务器运行中。请先关闭，避免端口或令牌冲突。')
+    if not SANDBOX:
+        launch.update(phase='checking',id=c.name)
+        try:
+            updater.check_install(SERVER,lambda phase:launch.update(phase=phase))
+        finally:
+            launch.update(phase='idle',id='')
+        check(not running() and not external(),'检测到另一个开服进程，已停止本次启动。')
     info=prepare(c)
     for sh in shards(c):
         args=[str(EXE),'-console','-cluster',c.name,'-shard',sh]
@@ -52,57 +59,6 @@ def start(c):
         jobs[c.name,sh]=p
         events[c.name,sh]=(time.time(),old)
         stopping.discard((c.name,sh))
-
-def sync_idle(c):
-    check(not any(k[0] in (c.name,'?') for k in [*running(),*external()]),
-          '请先保存关服，等待地表和洞穴全部退出。')
-
-def start_with_sync(c):
-    binding=handoff.bound(c)
-    if not binding:
-        check(not (c/'.camp-shared').exists(),'协同凭据缺失，请恢复本机绑定记录后重试。')
-        return start(c)
-    check(not running() and not external(),'请先关闭其他专用服务器。')
-    handoff.acquire(c,binding)
-    try:
-        start(c)
-    except Exception:
-        if not running():
-            handoff.release(c,binding)
-        raise
-    group={k:p for k,p in jobs.items() if k[0]==c.name and k[1] in shards(c)}
-    watching.add(c.name)
-    threading.Thread(target=watch_host,args=(c,binding,group),daemon=True).start()
-
-def watch_host(c,binding,group):
-    try:
-        finish_host(c,binding,group)
-    finally:
-        with LOCK:watching.discard(c.name)
-
-def finish_host(c,binding,group):
-    # Keep working if the browser is closed. Never publish a crashed shard automatically.
-    next_report=0
-    while any(proc.poll() is None for proc in group.values()):
-        if time.monotonic()>=next_report:
-            try:
-                s=status(c)
-                handoff.refresh(c,binding,{'day':s['clock'].get('day'),'online':s['players']})
-            except OSError:
-                pass  # Log files can rotate between the existence and size checks.
-            next_report=time.monotonic()+25
-        time.sleep(1)
-    with LOCK:
-        if handoff.bound(c)!=binding:return
-        try:
-            sync_idle(c)
-            check(group and all(jobs.get(k) is proc and k in stopping and proc.returncode==0 and
-                       'Shutting down' in tail(c/k[1]/'server_log.txt')
-                       for k,proc in group.items()),
-                  '分区异常退出，未自动交接。请核对进度后手动上传。')
-            handoff.publish(c,binding)
-        except Exception as e:
-            handoff.notice(c,binding,error=str(e) if isinstance(e,ValueError) else '自动交接中断，请检查存档并重新上传。')
 
 def stop(c):
     targets=[(k,p) for k,p in running().items() if k[0]==c.name]
@@ -178,14 +134,14 @@ def status(c):
     if 'Master' in worldstates:
         activity=re.findall(r'Sim (?:un)?paused|Client authenticated:',tail(c/'Master'/'server_log.txt'))
         if activity and activity[-1]=='Sim paused' and settings(c)['pause']:players.clear()
-    return dict(worlds=worldstates,players=len(players),clock=clock(c),sync=handoff.describe(c),
+    return dict(worlds=worldstates,players=len(players),clock=clock(c),
         active=any(k[0]==c.name for k in owned),busy=bool(owned or others),external=bool(others))
 
 def model(selected):
     found=clusters()
     index=[settings(p) for p in found.values()]
     result=dict(clusters=index,choices=CHOICES,presets=PRESETS,rules=RULES,installed=EXE.exists(),
-        server=str(SERVER),root=str(ROOT),backups=str(SAFE))
+        server=str(SERVER),root=str(ROOT),backups=str(SAFE),versions=updater.versions(SERVER))
     if found:
         c=found.get(selected,found.get('MyDediServer',next(iter(found.values()))))
         info=server_data(c)
@@ -193,29 +149,22 @@ def model(selected):
     return result
 
 def api(path,d):
-    if path=='/api/room-status':
-        c=clusters().get(d.get('id'))
-        check(c,'请重新选择服务器。')
-        b=handoff.bound(c)
-        return {'sync':handoff.refresh(c,b) if b else None}
+    if path=='/api/version':
+        return dict(launch,versions=updater.versions(SERVER))
+    if launch['phase']!='idle' and path!='/api/status':
+        raise ValueError('正在检查或更新专用服，请等本次启动完成。')
     with LOCK:
-        if path=='/api/join':
-            check(not running() and not external(),'请先保存关服。')
-            return model(handoff.join(d['code'],d.get('token','')).name)
         if path=='/api/model':return model(d.get('id'))
         if path=='/api/create':
             c=create(d)
             return model(c.name)
         if path=='/api/exit':
             check(not running(),'请先保存并关闭服务器。')
-            check(not watching,'正在完成交接，请稍后再退出面板。')
             threading.Thread(target=httpd.shutdown,daemon=True).start()
             return dict(done=True)
         c=clusters().get(d.get('id'))
         check(c,'请重新选择服务器。')
         if path=='/api/status':return status(c)
-        if path not in ('/api/stop','/api/folder') and c.name in watching and not running():
-            raise ValueError('正在完成交接，请稍后重试。')
         if path in ('/api/points','/api/preview','/api/rollback'):
             def ensure_idle():
                 check(not any(k[0] in (c.name,'?') for k in [*running(),*external()]),
@@ -224,10 +173,7 @@ def api(path,d):
             if path=='/api/points':return rollback.inspect(c)[1]
             if path=='/api/preview':return rollback.plan(c,d)[1]
             return rollback.restore(c,d,ensure_idle)
-        if path=='/api/room':
-            sync_idle(c)
-            return handoff.control(c,d.get('action'),d)
-        if path=='/api/start':start_with_sync(c)
+        if path=='/api/start':start(c)
         elif path=='/api/stop':stop(c)
         elif path in ('/api/save','/api/backup'):
             check(not any(k[0] in (c.name,'?') for k in [*running(),*external()]),'请先关闭该服务器。')
@@ -335,4 +281,3 @@ if __name__=='__main__':
         if '--headless' not in sys.argv:webbrowser.open(URL)
         try:httpd.serve_forever()
         finally:httpd.server_close()
-

@@ -1,8 +1,14 @@
 // The website can exchange data only through a directory the visitor explicitly selects.
 // The game, token, saves and PowerShell code are never read from that directory.
-const phases=['idle','starting','running','password','stopping','stopped','partial','failed','closed'];
+const phases=['idle','starting','running','updating','password','stopping','stopped','partial','failed','closed'];
 const notices={
- shared:'此存档已绑定好友协同，请使用新版完整本机版开服。',
+ version:'未检测到游戏或专用服版本，请确认两者均已安装并更新。',
+ client:'请先在 Steam 更新游戏客户端，再开服。',
+ mismatch:'更新后版本仍不一致，请核对游戏和专用服的测试分支。',
+ signature:'无法验证 SteamCMD 的 Valve 签名，已取消开服。',
+ timeout:'更新超时，请检查 Steam 下载和磁盘空间后重试。',
+ update:'SteamCMD 更新未成功，请检查网络和安装目录后重试。',
+ downloading:'Steam 正在下载或校验，请稍后重试。',
  console:'这个存档未开启控制台，无法安全关服。请先在 cluster.ini 的 [MISC] 下设置 console_enabled = true，再重新检测。',
  missing:'存档已移动或不存在。请重新检测本机。',
  install:'未检测到官方专用服务器。请先从 Steam 安装，再结束连接并重新运行脚本。',
@@ -72,7 +78,7 @@ async function read(dir,session){
     typeof value.shards!=='object'||!value.shards||
     !Object.entries(value.shards).every(([k,v])=>['Master','Caves'].includes(k)&&['starting','running','stopping','off','error'].includes(v)))throw Error(noConnection);
  if(session&&session!==value.session)throw Error('PowerShell 已重新启动，请重新连接。');
- if(!Number.isSafeInteger(value.time)||Math.abs(Date.now()-value.time)>(value.phase==='password'?300000:12500))
+ if(!Number.isSafeInteger(value.time)||Math.abs(Date.now()-value.time)>(value.phase==='password'?300000:value.phase==='updating'?180000:12500))
    throw Error('连接已过期。请检查 PowerShell 窗口，重新运行脚本后再连接。');
  if(value.phase!=='closed'&&value.index!==index.revision){
   if(!guid.test(value.index))throw Error('请先结束旧版连接，再运行本页的新脚本。');
@@ -97,7 +103,7 @@ async function refresh(){
   if(dir!==folder||pending||state!==before)return;
   failures=0;
   if(data.phase==='closed')return forget('本次电脑连接已结束。');
-  announce(data);
+  announce(data,data.error&&data.error!==before.error?notices[data.error]:'');
  }catch(e){
   if(dir===folder&&!pending&&++failures>=2)forget(e.message);
  }
@@ -143,6 +149,7 @@ export async function send(action,id='',plan){
   try{
    const before=await read(dir,state.session);
    if(before.phase==='closed')throw Error(noConnection);
+   if(before.phase==='updating')throw Error('正在更新专用服，请稍候。');
    if(before.phase==='password')throw Error('请先到 PowerShell 窗口完成密码输入。');
    if(action==='stop'&&(!active(before)||before.id!==id))throw Error('当前运行的世界已变更，请刷新后核对。');
    if(action!=='stop'&&active(before))throw Error('已有世界在运行，请先保存关服。');
@@ -178,4 +185,3 @@ export async function send(action,id='',plan){
  return navigator.locks?navigator.locks.request('dst-camp-link',{ifAvailable:true},submit):submit(true);
 }
 document.addEventListener('visibilitychange',refresh);
-

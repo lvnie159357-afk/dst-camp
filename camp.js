@@ -1,6 +1,6 @@
 'use strict';
 import {plan,download,startPlan} from './planner.js?v=3';
-import {active,linkState,supported,chooseFolder,send,resume,inventory} from './link.js?v=6';
+import {active,linkState,supported,chooseFolder,send,resume,inventory} from './link.js?v=7';
 import {art} from './art.js';
 import {mountScenes, clearScenes, toggleScenes} from './scenes.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -102,7 +102,7 @@ function render(){
  clearScenes();
  $$('nav [data-go]').forEach(el=>{el.classList.toggle('active',el.dataset.go===page);el.disabled=!c&&!publicMode});
  if(!c&&publicMode)return welcome();
- if(!c){main.innerHTML=wrap(empty('还没有专用服务器。新建一个世界，点燃第一堆篝火。','Campfire')+'<div class="center">'+btn('create','新建服务器','gold')+btn('team-join','加入好友')+'</div>');return}
+ if(!c){main.innerHTML=wrap(empty('还没有专用服务器。新建一个世界，点燃第一堆篝火。','Campfire')+'<div class="center">'+btn('create','新建服务器','gold')+'</div>');return}
  if(page==='home'){if(publicMode)planHome();else home()}
  if(page==='mods')modPage();
  if(page==='rules')rulesPage();
@@ -160,11 +160,9 @@ async function publicBoot(){
  await resume();
  apply(plan('model',{id:localStorage.getItem('camp-id'),initial:true}));
  if(c?.native||onDisk(c?.id))setupId='';
- const shareRoute=location.hash==='#share';
  const guide=location.hash==='#guide', rollbackRoute=location.hash==='#rollback';
  go(c?.native?'home':location.hash.slice(1)||'home',true);
- if(shareRoute)webShare();
- else if(rollbackRoute)webRollback();
+ if(rollbackRoute)webRollback();
  else if(!hasLink()&&!guide&&!configPending())checkAutomatic();
 }
 function pickServer(prefer){
@@ -187,7 +185,7 @@ function welcome(){
  '<div class="quickstart first-steps"><div><h3>01　安装工具</h3><p>打开 Steam 库，勾选「工具」，搜索并安装 '+steamTool+'。</p>'+link('steam','查看安装步骤')+'</div>'+
  '<div><h3>02　设置世界</h3><p>起个房间名，设置人数和联机模式，再分别调整地表与洞穴的世界规则。</p>'+link('create','开始配置')+'</div>'+
  '<div><h3>03　添加模组</h3><p>在创意工坊找到模组，把详情页链接或 ID 粘贴到模组工坊，确认后创建服务器。</p><a class="link" href="https://steamcommunity.com/app/322330/workshop/" target="_blank" rel="noreferrer">打开 Steam 创意工坊</a></div></div>')+
- '<div class="arrival-foot">'+link('team','好友协同')+link('rollback','存档回档')+(model.clusters.length?link('switch','打开已保存的方案'):'')+
+ '<div class="arrival-foot">'+link('rollback','存档回档')+(model.clusters.length?link('switch','打开已保存的方案'):'')+
  (linked?link('link','管理连接'):'<button class="link" data-action="localPanel">已有本机面板</button>')+'</div>';
  mountScenes();
 }
@@ -264,7 +262,7 @@ function setupBar(){
 }
 
 
-const linkLabels={offline:'未连接',idle:'已连接',starting:'启动中',running:'运行中',password:'等待密码',stopping:'保存关服中',stopped:'已停服',partial:'分区异常',failed:'启动失败'};
+const linkLabels={updating:'更新专用服中',offline:'未连接',idle:'已连接',starting:'启动中',running:'运行中',password:'等待密码',stopping:'保存关服中',stopped:'已停服',partial:'分区异常',failed:'启动失败'};
 const webActions=['link','connect','copylink','copypath','launch','launchConfirm','webStop','stopConfirm','endLink','endConfirm'];
 const folderPath='%USERPROFILE%\\DST-Camp';
 const savePath=id=>{
@@ -281,7 +279,7 @@ function refreshLink(){
  const title=live&&!own?'其他服运行中':linkLabels[s.phase];
  badge.innerHTML='<i class="dot"></i>'+esc(title)+ico('down');
  badge.title='管理电脑连接';
- const waiting=s.phase==='password'||s.phase==='stopping';
+ const waiting=s.phase==='updating'||s.phase==='password'||s.phase==='stopping';
  const a=$('#webPrimary');
  const stopping=live&&s.phase!=='stopping';
  const create=configPending()&&!live&&!waiting;
@@ -296,7 +294,7 @@ function refreshLink(){
   label.innerHTML='<i class="dot"></i>'+(phase==='draft'?'已配置':labels[phase]);
  }
  const info=$('#connectionNote');
- info.textContent=s.phase==='password'?'请在 PowerShell 窗口输入本次房间密码。':
+ info.textContent=s.phase==='updating'?'正在自动更新专用服，完成后将继续开服。':s.phase==='password'?'请在 PowerShell 窗口输入本次房间密码。':
   live&&!own?'正在运行「'+activeName(s)+'」。关服按钮仅作用于这个世界。':
   s.phase==='partial'||s.phase==='failed'?'服务端未正常运行。请检查本机存档下的 server_log.txt。':'';
  if($('#linkLive'))$('#linkLive').textContent=title;
@@ -315,7 +313,7 @@ function connectHelp(){
  show('连接这台电脑','<div class="connect-intro">每次开启连接时运行一次脚本。无需下载面板或安装 Python。仅在自己的电脑上操作。</div>'+
   '<div class="link-step"><b>1</b><div><h3>准备官方服务端</h3><p>在 Steam 库的「工具」中安装 Don’t Starve Together Dedicated Server。</p></div></div>'+
   '<div class="link-step"><b>2</b><div><h3>启动临时连接</h3><p>在开始菜单打开 <strong>Windows PowerShell ISE</strong>，新建空白脚本。展开下方源码，确认可信后复制到编辑区，按 Ctrl+A 全选，再按 F8 运行并保留窗口。无需管理员权限。已有连接时直接进入第 3 步。</p>'+
-  '<details id="reviewLink"><summary>查看连接脚本</summary><p>脚本只接受开服、保存关服和结束连接。按方案更新独立存档配置，按需临时补充 Steam 模组下载列表，关服后恢复。只运行自己审阅并信任的代码。</p>'+
+  '<details id="reviewLink"><summary>查看连接脚本</summary><p>开服前会比对版本，专用服落后时自动下载并验证 Valve SteamCMD，匿名更新专用服。按方案更新独立存档配置，按需临时补充 Steam 模组下载列表，关服后恢复。只运行自己审阅并信任的代码。</p>'+
   '<textarea id="linkScript" rows="7" readonly spellcheck="false" aria-label="PowerShell 连接脚本">正在读取源码…</textarea>'+
   '<div class="row between"><a href="'+project+'/blob/main/camp-link.ps1" class="link" target="_blank" rel="noreferrer">在 GitHub 核对</a>'+btn('copylink','复制脚本')+'</div></details></div></div>'+
   '<div class="link-step"><b>3</b><div><h3>选择连接文件夹</h3><p>看到「连接已开启」后，点击下方按钮，在文件夹选择窗口的地址栏粘贴这段路径并回车，确认选择并允许读写。</p>'+
@@ -324,21 +322,21 @@ function connectHelp(){
   '<div class="modalfoot">'+btn('close','取消')+btn('connect',ico('folder')+'选择连接文件夹','gold')+'</div>',true);
  const area=$('#linkScript'), copy=$('[data-action=copylink]');
  copy.disabled=true;
- fetch('./camp-link.ps1?v=6',{redirect:'error',cache:'no-cache',credentials:'omit'}).then(async res=>{
+ fetch('./camp-link.ps1?v=7',{redirect:'error',cache:'no-cache',credentials:'omit'}).then(async res=>{
   if(!res.ok)throw Error();
   const src=(await res.text()).replace(/\r\n/g,'\n').trim();
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src));
-  if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!=='96e261e6aef8a74207651d79365474bf65413d8060ef6bc2d87a36c36d1b3958')throw Error();
+  if(Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')!=='8ec42d619a2dbd66ffb923acf011453741bb4656d5bb4dec944f4c1d1ba46dbf')throw Error();
   if(area.isConnected){area.value=scriptText=src;copy.disabled=false}
  }).catch(()=>area.value='脚本未加载或版本校验未通过。请强制刷新网页后重试。');
 }
 function linkDetails(){
  const s=linkState();
  if(s.phase==='offline'){linkIntent='detect';return connectHelp()}
- const live=active(s),waiting=s.phase==='password';
+ const live=active(s),waiting=s.phase==='updating'||s.phase==='password';
  const name=live?activeName(s):c?.name||'尚未选择服务器';
  show('电脑连接','<p>当前状态　<strong id="linkLive">'+esc(linkLabels[s.phase])+'</strong></p><p>'+esc(name)+'</p>'+
-   (waiting?'<p class="notice">请在 PowerShell 窗口输入房间密码并回车。密码不会经过网页。</p>':
+   (s.phase==='updating'?'<p class="notice">正在用 SteamCMD 更新专用服。请保留连接窗口，更新完成后会自动启动。</p>':waiting?'<p class="notice">请在 PowerShell 窗口输入房间密码并回车。密码不会经过网页。</p>':
    '<p class="sub">连接目录只传递方案和开关服请求。关闭网页不会关服。重新连接时请选择原来的目录，无需重复运行脚本。</p>')+
    (live||c?'<h3 class="divider">本机存档位置</h3><p class="local-path">'+esc(savePath(live?s.id:c.id))+'</p>':'')+
    (live?'<p>请等保存关服完成后再关闭 PowerShell 窗口。</p>':'')+
@@ -348,12 +346,12 @@ function linkDetails(){
 function confirmLaunch(){
  const s=linkState();
  if(s.phase==='offline'){linkIntent='launch';return connectHelp()}
- if(active(s)||s.phase==='password')return linkDetails();
+ if(active(s)||s.phase==='updating'||s.phase==='password')return linkDetails();
  if(!s.installed)return showInstall();
  viewedSession=s.session;
  if(c.native)return show('启动已有服务器','<p>启动「'+esc(c.name)+'」的'+(c.caves?'地表和洞穴':'地表')+'。保留原有存档和配置，请确认存档和模组来源可信。</p>'+foot('launchConfirm','确认开服'));
  const mods=enabled(c.mods);
- show('启动服务器','<p><strong>'+esc(c.name)+'</strong> · '+(c.caves?'地表和洞穴':'仅地表')+' · '+c.limit+' 人 · '+(c.offline?'离线局域网':'在线联机')+'</p>'+
+ show('启动服务器','<p class="sub">开服前会检查版本，专用服较旧时由 Valve SteamCMD 自动更新。请保留 PowerShell 窗口。</p><p><strong>'+esc(c.name)+'</strong> · '+(c.caves?'地表和洞穴':'仅地表')+' · '+c.limit+' 人 · '+(c.offline?'离线局域网':'在线联机')+'</p>'+
  (mods.length?'<details class="mod-summary"><summary>启用 '+mods.length+' 个模组，请确认来源可信</summary><p>'+mods.map(id=>esc(model.mods[id]?.name||id)).join('、')+'</p><p>官方服务端将运行所选模组。连接脚本会按需临时补充下载列表，正常关服后恢复。</p></details>':'<p>未启用模组。</p>')+
  '<p class="sub">首次开服会生成独立存档。再次启动此方案会保留进度，按当前方案更新配置。地图生成规则只在新世界生效。</p>'+
  (c.offline?'':'<p>在线联机需在存档目录放入自己的 cluster_token.txt。请勿把令牌填入网页。</p>')+
@@ -375,7 +373,7 @@ async function linkAction(action){
  if(action==='connect'){
   const data=await chooseFolder($('#rememberDir').checked);
   if(active(data)){pickServer(data.id);return linkDetails()}
-  if(data.phase==='password')return linkDetails();
+  if(data.phase==='updating'||data.phase==='password')return linkDetails();
   if(linkIntent==='detect'||!c)return showDetected();
   if(!data.installed)return showInstall();
   if(linkIntent==='create')return reviewSetup();
@@ -389,7 +387,7 @@ async function linkAction(action){
   try{
    const data=await send(c.native?'open':'start',c.id,packet);
    closeDialog();
-   toast(data.phase==='password'?'请到 PowerShell 窗口输入房间密码。':'已提交开服，正在等待服务端就绪。');
+   toast(data.phase==='updating'?'正在自动更新专用服。':data.phase==='password'?'请到 PowerShell 窗口输入房间密码。':'已提交开服，正在等待服务端就绪。');
   }catch(e){
    if(!e.needsToken)throw e;
    show('还需要 Klei 令牌','<p>已在本机准备好存档文件夹。请在文件资源管理器中打开下方路径。</p><p class="local-path">'+esc(savePath(c.id))+'</p><p>在此处新建 <code>cluster_token.txt</code>，使用记事本写入你自己的服务端令牌后保存。请勿放入连接文件夹。</p>'+foot('launch','重新开服','返回'));
@@ -412,7 +410,6 @@ async function linkAction(action){
  }
 }
 
-
 function planHome(){
  const preset=model.presets[c.worlds.Master.preset]||({survival:'生存',endless:'无尽',wilderness:'荒野'})[c.mode]||'自定义';
  const active=enabled(c.mods);
@@ -423,7 +420,7 @@ function planHome(){
  '<div class="controls"><button type="button" class="btn gold" id="webPrimary" data-action="launch">网页开服</button>'+btn('rollback',ico('rollback')+'回档')+(c.native?btn('nativeInfo','存档详情'):btn('export',ico('backup')+'导出配置'))+'</div><p id="connectionNote" role="status"></p></div></section>'+
  '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',c.native?link('nativeInfo','存档详情'):link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
  wrap(heading('Backpack','已选模组','<span class="count">'+active.length+'</span>'+(c.native?link('inventory','查看模组'):link('library','管理模组')))+'<div class="shelf">'+shelf()+'</div>')+
- '</div><div class="arrival-foot">'+link('detect',hasLink()?'重新检测':'检测本机')+link('steam','安装指南')+link('team','好友协同')+link('desktop','完整本机版')+'</div>';
+ '</div><div class="arrival-foot">'+link('detect',hasLink()?'重新检测':'检测本机')+link('steam','安装指南')+link('desktop','完整本机版')+'</div>';
  refreshLink();mountScenes();
 }
 function webForm(f){
@@ -495,6 +492,7 @@ function note(){
   if(statusName()==='running')return (c.caves?'地表与洞穴已互联 · ':'')+'已加载 '+enabled(c.mods).length+' 个模组';
   if(statusName()==='starting')return '正在加载世界和模组，请查看下方运行日志。';
  }
+ if(statusName()==='off'&&model.versions)return versionSummary(model.versions);
  if(statusName()==='failed')return '启动未完成，请查看下方运行日志。';
  return '';
 }
@@ -529,114 +527,27 @@ function fillLogs(force=false){
   if(force||bottom)el.scrollTop=el.scrollHeight;
  });
 }
-const deployURL='https://deploy.workers.cloudflare.com/?url=https://github.com/lvnie159357-afk/dst-camp/tree/main/cloud';
-const cloudURL='https://github.com/lvnie159357-afk/dst-camp/blob/main/SHARING.md';
-const guide='<a href="'+cloudURL+'" target="_blank" rel="noreferrer" class="link">双人交接教程 ↗</a>';
-function syncLine(){
- const s=st?.sync,r=s?.remote;
- if(!s)return '用邀请码绑定两台电脑，轮流开服';
- if(s.error)return s.error;
- if(!r)return '本机 v'+s.local+' · 正在查询云端…';
- const owner=r.host==='owner'?'房主':'好友';
- const host=r.host?(r.mine?'本机':owner)+'持有开服权 · '+r.online+' 人在线':'可接手';
- return (s.pending&&!st.active?'等待上传确认':host)+'　·　云端 v'+r.rev+(r.day?' · 第 '+r.day+' 天':'')+(r.rev>s.local?' · 开服前将同步':'');
+function versionSummary(v){
+ if(!v)return '请先退出旧版面板，再双击启动器。';
+ return '游戏 '+(v.game||'未检测到')+'　·　专用服 '+(v.server||'未检测到');
 }
-function shareBar(){
- return '<section class="handoff">'+ico('people')+'<div><strong>好友协同</strong><span id="syncLine">'+esc(syncLine())+'</span></div>'+
-  btn('team',st.sync?'管理交接':'邀请 / 加入')+'</section>';
-}
-let checkingRoom=false;
-async function refreshRoom(){
- if(checkingRoom||!c||!st?.sync||pending||document.hidden)return;
- checkingRoom=true;
- const old=c;
- try{
-  const result=await api('room-status',{id:c.id});
-  if(old===c&&!pending){
-   st.sync=result.sync;
-   if($('#syncLine'))$('#syncLine').textContent=syncLine();
-   if($('#liveSync'))$('#liveSync').textContent=syncLine();
-  }
- }catch{}finally{checkingRoom=false}
-}
-function showTeam(){
- const s=st?.sync,r=s?.remote;
- if(!s){
-  show('好友协同','<p>两台电脑，一份进度。开服前自动同步，正常关服后上传。请等到「可接手」再关闭电脑。</p>'+
-   '<p class="sub">房主首次设置需要部署一个私有交接服务。好友只需本机版和邀请码。仅与可信好友分享，双方都能修改世界、模组和房间配置。</p>'+guide+
-   '<div class="modalfoot team-actions">'+btn('team-join','输入邀请码')+(c?btn('team-create','共享此存档','gold'):'')+'</div>');
-  return;
- }
- const owner=s.role==='owner';
- const ready=!editLocked();
- const ctl=(id,label,cls='')=>btn('team-'+id,label,cls).replace('<button','<button '+disabled(!ready));
- show('管理交接','<p class="team-name">'+esc(c.name)+' · '+(owner?'我是房主':'我是好友')+' · 本机 v'+s.local+'</p>'+
-  '<p class="rb-summary" id="liveSync">'+esc(syncLine())+'</p>'+
-  '<p class="sub">'+(ready?'开服前自动拉取更新。改过规则、模组或做过回档，请点「上传进度」交给对方。':'请先保存关服，再等待交接完成。')+'</p>'+
-  '<div class="team-actions">'+btn('team-refresh','刷新状态')+ctl('push',s.pending?'重试交接':'上传进度','gold')+ctl('pull','拉取云端')+
-  (owner?ctl(r?.hasGuest?'revoke':'invite',r?.hasGuest?'移除好友':'生成邀请码')+(!r?.hasGuest?ctl('revoke','撤销邀请'):''):'')+
-  (owner&&r?.host&&r.age>=180?ctl('reset','异常解锁','danger'):'')+ctl('unlink','解除绑定')+'</div>'+
-  '<p class="sub">手动拉取会先备份，再替换本地进度。断网或意外退出时不会自动让出开服权。只有确认双方都已停服才可异常解锁。</p>'+guide,true);
-}
-const syncPrompts={
- push:['上传进度','将当前世界、角色背包、规则和模组配置加密上传。上传成功后对方即可接手。'],
- pull:['拉取云端','本机未上传的修改将被替换。先备份当前进度，再恢复云端存档。'],
- revoke:['撤销访问','所有未使用的邀请码和好友授权都会失效。无法撤回对方已经下载的文件。'],
- reset:['异常解锁','仅在双方确认已停服且三分钟没有心跳时使用。上台电脑未上传的进度不会出现在云端。仍在运行时解锁会造成两个世界分叉。'],
- unlink:['解除绑定','保留本地存档。房主解除绑定会同时撤销好友授权。云端副本需到 Cloudflare 中删除。']
-};
-let challenge;
-async function teamAction(act){
- if(act==='team'){showTeam();return}
- const op=act.slice(5);
- if(op==='refresh'){
-  const out=await api('room-status',{id:c.id});
-  st.sync=out.sync;showTeam();return;
- }
- if(op==='create'){
-  if(editLocked())throw Error('请先保存关服，再共享存档。');
-  const secret=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
-  show('共享「'+esc(c.name)+'」','<p>① 复制下方部署密钥，在 <a class="link" href="'+deployURL+'" target="_blank" rel="noreferrer">Cloudflare 部署页面 ↗</a> 填入 CAMP_ADMIN，完成部署。请自行保管，别发给好友。</p>'+
-   '<label>部署密钥 CAMP_ADMIN<input autocomplete="off" spellcheck="false" id="teamSecret" value="'+secret+'"></label>'+link('team-secret','复制部署密钥')+
-   '<label>② 粘贴部署后的服务地址<input autocomplete="off" id="teamUrl" placeholder="https://服务名.账户名.workers.dev"></label>'+
-   '<p class="sub">已有服务可填原密钥和地址。仅使用自己控制的服务。地表、洞穴、角色、服务器配置（含房间密码）在本机加密后上传，不含 Klei 令牌、日志和模组程序。好友可读取这些内容。</p>'+
-   guide+foot('team-init','上传并邀请'),true);return;
- }
- if(op==='secret'||op==='copy'){
-  const el=$(op==='secret'?'#teamSecret':'#inviteCode');
-  el.select();
-  try{await navigator.clipboard.writeText(el.value);warn('已复制。')}catch{warn('已选中，请按 Ctrl+C 复制。')}
-  return;
- }
- if(op==='join'){
-  show('加入好友的世界','<p>只接受可信好友的邀请。云端包含世界和模组配置，会在独立目录中创建新存档，不覆盖原有世界。</p>'+
-   '<label>一次性邀请码<input id="teamCode" placeholder="CAMP1.…" spellcheck="false" autocomplete="off"></label>'+
-   '<label>自己的 Klei 专服令牌（联机房间必填）<input id="teamToken" type="password" autocomplete="off"></label>'+
-   '<p class="sub">令牌只保存在本机。<a href="https://accounts.klei.com/account/game/servers?game=DontStarveTogether" target="_blank" rel="noreferrer" class="link">前往 Klei 获取令牌 ↗</a></p>'+foot('team-accept','加入并同步'),true);return;
- }
- if(syncPrompts[op]){
-  challenge={action:op,id:c.id,rev:st.sync?.remote?.rev};
-  const [title,desc]=syncPrompts[op];
-  show(title,'<p>'+desc+'</p>'+foot('team-execute','确认'+title,'取消',op==='push'?'gold':'danger'));return;
- }
- if(op==='accept'){
-  const code=value('teamCode').trim(),token=value('teamToken').trim();
-  if(!code)throw Error('请先粘贴邀请码。');
-  warn('正在验证邀请并下载…');
-  apply(await api('join',{code,token}));go('home',true);toast('已加入，可在首页启动服务器。');return;
- }
- const request=op==='init'?{id:c.id,action:'create',admin:value('teamSecret').trim(),url:value('teamUrl').trim()}:
-  op==='invite'?{id:c.id,action:'invite'}:challenge;
- if(!request||request.id!==c.id)return;
- warn('正在处理，请勿关闭窗口…');
- const out=await api('room',request);
+async function runChecked(){
  const id=c.id;
- apply(await api('model',{id}));go('home',true);
- if(out.code){
-  show('邀请好友','<p>复制邀请码，私下发给一位可信好友。邀请码含解密密钥，有效期 24 小时，只能绑定一台好友电脑。重新生成会让旧邀请失效。</p>'+
-   '<input readonly id="inviteCode" aria-label="邀请码" value="'+esc(out.code)+'"><p class="sub">好友下载新版，双击 start.cmd，在「好友协同」中输入邀请码和自己的 Klei 令牌。</p>'+
-   guide+foot('team-copy','复制邀请码','完成'),true);
- }else toast('操作完成，已更新协同状态。');
+ let done=false,checking=false;
+ const refresh=async()=>{
+  if(checking)return;
+  checking=true;
+  try{
+   const data=await api('version',{id});
+   if(!done&&data.phase==='updating')warn('正在用 SteamCMD 更新专用服，首次可能需要几分钟。更新成功后会自动开服，请勿关闭电脑。');
+  }catch{}finally{checking=false}
+ };
+ const button=$('[data-action="run"]');
+ if(button)button.disabled=true;
+ warn('正在检查游戏和专用服版本…');
+ const tick=setInterval(refresh,1600);
+ try{return await api('start',{id})}
+ finally{done=true;clearInterval(tick);if(button)button.disabled=false}
 }
 
 function home(){
@@ -644,7 +555,7 @@ function home(){
  main.innerHTML='<section class="hero frame">'+corners+'<div class="heroart" role="img" aria-label="旺达与时钟漩涡"></div><button type="button" data-action="motion" class="motion-switch"></button><div class="heroinfo">'+
  '<button class="eyebrow" data-action="switch">当前服务器 '+ico('down')+'</button>'+
  '<div class="titlebar"><h1 title="'+esc(c.name)+'">'+esc(c.name)+'</h1><div class="badge '+state+'" id="badge"><i class="dot"></i>'+labels[state]+'</div></div>'+
- '<div class="statline">'+stats()+'</div><div class="controls">'+controls()+'</div><div class="hero-note" '+(!note()?'hidden':'')+'>'+esc(note())+'</div></div></section>'+shareBar()+
+ '<div class="statline">'+stats()+'</div><div class="controls">'+controls()+'</div><div class="hero-note" '+(!note()?'hidden':'')+'>'+esc(note())+'</div></div></section>'+
  '<div class="overview">'+wrap(heading('Map_Scroll','世界分区',link('world','调整规则'))+'<div class="regions '+(c.caves?'':'single')+'">'+keys(c.worlds).map(region).join('')+'</div>')+
  wrap(heading('Backpack','已启用模组','<span class="count">'+enabled(c.mods).length+'</span>'+link('library','管理模组'))+'<div class="shelf">'+shelf()+'</div>')+
  '</div>'+wrap(logBody(),'logpanel');
@@ -652,7 +563,6 @@ function home(){
  fillLogs(true);
 }
 function refreshHome(){
- if($('#syncLine'))$('#syncLine').textContent=syncLine();
  const state=statusName();
  $('#badge').className='badge '+state;
  $('#badge').innerHTML='<i class="dot"></i>'+labels[state];
@@ -850,13 +760,6 @@ function choicesForScope(){
  return groups[0].filter(row=>groups.every(g=>g.some(p=>p.number===row.number))&&
   groups.some(g=>g[0]?.number>row.number));
 }
-function webShare(){
- show('好友协同','<p>一份世界，两台电脑轮流开服。请双方安装 Steam 官方专用服务器，下载并解压新版 <a class="link" href="https://github.com/lvnie159357-afk/dst-camp/archive/refs/heads/main.zip">Windows 本机版 ↗</a>，按教程装好依赖，双击 start.cmd。</p>'+
-  '<p>房主在本机主页选择「邀请 / 加入」→「共享此存档」，首次按提示部署交接服务，私下发给好友一次性邀请码。</p>'+
-  '<p>好友在本机点击「加入好友」或「输入邀请码」，填写邀请码和自己的 Klei 令牌。以后等对方保存关服、显示「可接手」再开服。</p>'+
-  '<p class="sub">邀请码和令牌仅在本机面板填写。请勿发到公开网页、群聊或 GitHub。</p>'+
-  '<div class="modalfoot">'+guide+'<a class="btn gold" href="'+localPanel+'#share" rel="noreferrer" target="_blank">打开本机面板</a></div>',true);
-}
 function webRollback(){
  show('存档回档','<p>先保存关服，再打开新版 Windows 本机面板。在主页点击「回档」，选择存档号、世界分区和是否恢复玩家背包。</p>'+
   '<p class="sub">回档只在本机执行。完整面板读取文档中 Klei 的专用服存档。临时连接创建的世界保存在另一目录，浏览器草稿没有游戏进度。</p>'+
@@ -931,8 +834,6 @@ async function executeRollback(){
 }
 
 async function doAction(act){
- if(publicMode&&(act==='team'||act.startsWith('team-')))return webShare();
- if(act==='team'||act.startsWith('team-'))return teamAction(act);
  if(publicMode&&act==='rollback')return webRollback();
  if(act==='rollback'){
   confirmed=null;
@@ -963,12 +864,14 @@ async function doAction(act){
   show('存档已备份','<p class="paths">'+esc(out.file)+'</p>'+foot('backups','打开备份目录','完成'));
  }
  if(act==='start'){
-  show('启动服务器',(st.sync?'<p>协同世界会先检查开服权并拉取新版本。请确认信任好友共享的世界和模组配置。</p>':'')+'<p>启动「'+esc(c.name)+'」的'+(c.caves?'地表和洞穴':'地表')+'，启用 '+enabled(c.mods).length+' 个模组。</p><p class="notice">'+(c.offline?'离线局域网模式':'在线联机模式')+' · '+(c.password?'房间已设密码':'房间没有密码')+'</p>'+(c.worlds.Master.created?'':'<p>首次启动将生成世界。生成后不能直接修改地图大小和资源分布。</p>')+foot('run','确认启动'));
+  if(!model.versions)throw Error('旧面板仍在运行，请保存关服后重新打开新版面板。');
+  const ver=await api('version',{id:c.id});
+  model.versions=ver.versions;
+  show('启动服务器','<p class="rb-summary">'+esc(versionSummary(ver.versions))+'</p><p class="sub">开服前自动检查版本。专用服较旧时，使用 Valve SteamCMD 更新后再启动。更新失败或版本不符会停止开服。</p>'+'<p>启动「'+esc(c.name)+'」的'+(c.caves?'地表和洞穴':'地表')+'，启用 '+enabled(c.mods).length+' 个模组。</p><p class="notice">'+(c.offline?'离线局域网模式':'在线联机模式')+' · '+(c.password?'房间已设密码':'房间没有密码')+'</p>'+(c.worlds.Master.created?'':'<p>首次启动将生成世界。生成后不能直接修改地图大小和资源分布。</p>')+foot('run','确认启动'));
  }
- if(act==='stop')show('保存并关闭服务器',(st.sync?'<p>关闭后将自动上传存档，请等到「可接手」再关电脑。</p>':'')+'<p>会通知「'+esc(c.name)+'」的所有分区保存进度并退出。当前在线 '+st.players+' 人。</p>'+foot('shutdown','保存关服','取消','danger'));
+ if(act==='stop')show('保存并关闭服务器','<p>会通知「'+esc(c.name)+'」的所有分区保存进度并退出。当前在线 '+st.players+' 人。</p>'+foot('shutdown','保存关服','取消','danger'));
  if(act==='shutdown'||act==='run'){
-  if(st.sync)warn('正在处理协同交接，请稍候…');
-  apply(await api(act==='run'?'start':'stop',{id:c.id}));go('home',true);
+  apply(act==='run'?await runChecked():await api('stop',{id:c.id}));go('home',true);
   toast(act==='run'?'已提交开服，正在等待世界就绪。':'已发送保存关服命令，正在等待退出。');
  }
  if(act==='save'){
@@ -990,7 +893,7 @@ async function doAction(act){
  }
  if(['folder','backups','server'].includes(act))await api('folder',{id:c.id,which:act==='folder'?'cluster':act});
  if(act==='exit'&&guard()){
-  await api('exit');closeDialog();clearInterval(timer);clearInterval(roomTimer);dirty=false;
+  await api('exit');closeDialog();clearInterval(timer);dirty=false;
   document.body.innerHTML='<div class="waiting">本地面板已退出。可以关闭此页面。</div>';
  }
 }
@@ -1043,15 +946,10 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>e.preventDefault());
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='modid')$('[data-action="add"]').click()});
 const timer=publicMode?null:setInterval(poll,3000);
-const roomTimer=timer?setInterval(refreshRoom,20000):null;
 if(publicMode)publicBoot().catch(e=>{main.innerHTML=wrap(empty(e.message))});
 else api('model',{id:localStorage.getItem('camp-id')}).then(data=>{
  const route=location.hash.slice(1);
  apply(data);
  go(route||'home',true);
- if(st?.sync)refreshRoom();
- if(route==='share')doAction(c?'team':'team-join').catch(e=>warn(e.message));
  if(route==='rollback'&&c)$('[data-action="rollback"]').click();
 }).catch(e=>{main.innerHTML=wrap(empty(e.message))});
-
-
